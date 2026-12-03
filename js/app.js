@@ -5,7 +5,9 @@ import { projetar, rotuloMes, CARTOES } from "./projecao.js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdf.worker.min.mjs", import.meta.url).href;
-const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+// Sessão própria do painel: não reaproveita o login anônimo do app lista-de-compras,
+// que fica no mesmo endereço (tiagoxadao.github.io) e no mesmo projeto Supabase.
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storageKey: "painel-faturas-auth" } });
 
 const $ = (id) => document.getElementById(id);
 const fmt = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -30,6 +32,7 @@ async function iniciar() {
 
 let carregado = false;
 function mostrar(sessao) {
+  if (sessao?.user?.is_anonymous) { sb.auth.signOut(); sessao = null; }
   $("tela-login").hidden = !!sessao;
   $("painel").hidden = !sessao;
   $("acoes").hidden = !sessao;
