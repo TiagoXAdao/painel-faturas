@@ -14,7 +14,7 @@
 <div class="viz-root">
   <header class="topo">
     <div class="marca">
-      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="4" fill="var(--serie-1)"/><rect x="2" y="11" width="28" height="4" fill="var(--surface-1)"/></svg>
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="4" fill="var(--accent)"/><rect x="2" y="11" width="28" height="4" fill="var(--surface-1)"/></svg>
       <div>
         <h1>Painel de Faturas</h1>
         <p class="sub">Bradesco + Itaú · projeção das parcelas</p>
@@ -46,6 +46,11 @@
   </section>
 
   <main id="painel" hidden>
+    <div class="filtro" id="filtro" role="group" aria-label="Filtrar por cartão">
+      <button data-filtro="todos" aria-pressed="true">Todos</button>
+      <button data-filtro="bradesco" aria-pressed="false"><span class="selo" style="background:var(--serie-1)">B</span>Bradesco</button>
+      <button data-filtro="itau" aria-pressed="false"><span class="selo" style="background:var(--serie-2)">I</span>Itaú</button>
+    </div>
     <section class="kpis" id="kpis"></section>
 
     <section class="cartao">

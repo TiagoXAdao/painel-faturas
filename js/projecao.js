@@ -2,8 +2,8 @@
 // meses depois da última fatura de cada cartão recebem as parcelas restantes.
 
 export const CARTOES = {
-  bradesco: { nome: "Bradesco", cor: "--serie-1" },
-  itau: { nome: "Itaú", cor: "--serie-2" },
+  bradesco: { nome: "Bradesco", sigla: "B", cor: "--serie-1" },
+  itau: { nome: "Itaú", sigla: "I", cor: "--serie-2" },
 };
 
 export function somaMes(mes, n) {

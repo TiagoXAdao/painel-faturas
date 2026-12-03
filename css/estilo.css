@@ -7,8 +7,8 @@
   --grid: #eceef2;
   --text-primary: #191919;
   --text-secondary: #5f6368;
-  --serie-1: #257de0; /* Bradesco */
-  --serie-2: #f47230; /* Itaú */
+  --serie-1: #cc1f36; /* Bradesco (vermelho) */
+  --serie-2: #f47230; /* Itaú (laranja) */
   --accent: #257de0;
   --accent-ink: #ffffff;
   --ok: #0a7d28;
@@ -26,8 +26,8 @@
     --grid: #26282c;
     --text-primary: #efefef;
     --text-secondary: #9c9c9c;
-    --serie-1: #338ced;
-    --serie-2: #e76624;
+    --serie-1: #cf2b3c;
+    --serie-2: #e97a20;
     --accent: #338ced;
     --ok: #3cbf63;
     --alerta: #e5a03a;
@@ -38,7 +38,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #111214; --surface-1: #1a1b1e; --surface-2: #232428; --border: #2e3035; --grid: #26282c;
-  --text-primary: #efefef; --text-secondary: #9c9c9c; --serie-1: #338ced; --serie-2: #e76624;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --serie-1: #cf2b3c; --serie-2: #e97a20;
   --accent: #338ced; --ok: #3cbf63; --alerta: #e5a03a; --erro: #ef6a6a; --shadow: none;
 }
 
@@ -88,8 +88,16 @@ input[type=email], input[type=password] {
 .kpi .det { font-size: 12px; color: var(--text-secondary); }
 
 .legenda { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); }
-.legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.legenda > span { display: inline-flex; align-items: center; gap: 6px; }
 .chip { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.selo { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; vertical-align: -3px; flex: none; }
+.selo.grande { width: 22px; height: 22px; font-size: 13px; border-radius: 6px; }
+.filtro { display: inline-flex; background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 16px; box-shadow: var(--shadow); }
+.filtro button { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-weight: 500; padding: 7px 14px; border-radius: 9px; cursor: pointer; }
+.filtro button:hover { color: var(--text-primary); background: var(--surface-2); }
+.filtro button[aria-pressed="true"] { background: var(--surface-2); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--border); }
+.filtro button[aria-pressed="true"][data-filtro="bradesco"] { box-shadow: inset 0 0 0 2px var(--serie-1); }
+.filtro button[aria-pressed="true"][data-filtro="itau"] { box-shadow: inset 0 0 0 2px var(--serie-2); }
 
 .grafico { width: 100%; overflow-x: auto; }
 .grafico svg { display: block; }

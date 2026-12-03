@@ -14,6 +14,25 @@ const fmt = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL
 const fmtCurto = (v) => (v >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : Math.round(v).toString());
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const cor = (cartao) => `var(${CARTOES[cartao].cor})`;
+const selo = (c, extra = "") => `<span class="selo ${extra}" style="background:${cor(c)}" title="${CARTOES[c].nome}">${CARTOES[c].sigla}</span>`;
+
+// ---------- filtro por cartão ----------
+let filtro = "todos";
+try { filtro = localStorage.getItem("painel-filtro") || "todos"; } catch {}
+if (!["todos", ...Object.keys(CARTOES)].includes(filtro)) filtro = "todos";
+const visiveis = () => (filtro === "todos" ? Object.keys(CARTOES) : [filtro]);
+function marcarFiltro() {
+  document.querySelectorAll("#filtro button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filtro === filtro)));
+}
+document.querySelectorAll("#filtro button").forEach((b) =>
+  b.addEventListener("click", () => {
+    filtro = b.dataset.filtro;
+    try { localStorage.setItem("painel-filtro", filtro); } catch {}
+    marcarFiltro();
+    desenhar();
+  })
+);
+marcarFiltro();
 
 function aviso(txt, ms = 3500) {
   const el = $("aviso");
@@ -85,13 +104,16 @@ async function carregar() {
 }
 
 function desenhar() {
-  const { meses, parcelasAtivas } = projetar(estado.faturas, estado.lancamentos);
+  const cs = visiveis();
+  const faturas = estado.faturas.filter((f) => cs.includes(f.cartao));
+  const ids = new Set(faturas.map((f) => f.id));
+  const { meses, parcelasAtivas } = projetar(faturas, estado.lancamentos.filter((l) => ids.has(l.fatura_id)));
   desenharKpis(meses, parcelasAtivas);
   desenharLegenda();
   desenharGrafico(meses);
   desenharTabela(meses);
   desenharParcelas(parcelasAtivas);
-  desenharFaturas();
+  desenharFaturas(faturas);
 }
 
 function desenharKpis(meses, ativas) {
@@ -112,7 +134,7 @@ function desenharKpis(meses, ativas) {
 
 function desenharLegenda() {
   $("legenda").innerHTML =
-    Object.entries(CARTOES).map(([c, v]) => `<span><i class="chip" style="background:${cor(c)}"></i>${v.nome}</span>`).join("") +
+    visiveis().map((c) => `<span>${selo(c)}${CARTOES[c].nome}</span>`).join("") +
     `<span><svg width="12" height="12" aria-hidden="true"><rect width="12" height="12" rx="3" fill="url(#hach-leg)"/><defs><pattern id="hach-leg" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="var(--surface-2)"/><rect width="2" height="4" fill="var(--text-secondary)"/></pattern></defs></svg>Previsto</span>`;
 }
 
@@ -142,7 +164,7 @@ function desenharGrafico(meses) {
     const cx = m.l + col * i + col / 2;
     s += `<g class="coluna" data-i="${i}"><rect class="alvo" x="${m.l + col * i}" y="${m.t}" width="${col}" height="${ih}" rx="6"/>`;
     let acum = 0;
-    const segs = Object.keys(CARTOES).filter((c) => mes.cartoes[c]?.valor > 0);
+    const segs = visiveis().filter((c) => mes.cartoes[c]?.valor > 0);
     segs.forEach((c, j) => {
       const v = mes.cartoes[c];
       const y0 = y(acum), y1 = y(acum + v.valor);
@@ -168,9 +190,9 @@ function desenharGrafico(meses) {
       box.querySelectorAll(".coluna.ativa").forEach((x) => x.classList.remove("ativa"));
       g.classList.add("ativa");
       const mes = meses[+g.dataset.i];
-      const linhas = Object.keys(CARTOES).filter((c) => mes.cartoes[c]).map((c) => {
+      const linhas = visiveis().filter((c) => mes.cartoes[c]).map((c) => {
         const v = mes.cartoes[c];
-        return `<div class="t-linha"><span><i class="chip" style="background:${cor(c)}"></i> ${CARTOES[c].nome} <span class="tag">${v.tipo === "real" ? "fatura" : "previsto"}</span></span><b>${fmt(v.valor)}</b></div>`;
+        return `<div class="t-linha"><span>${selo(c)} ${CARTOES[c].nome} <span class="tag">${v.tipo === "real" ? "fatura" : "previsto"}</span></span><b>${fmt(v.valor)}</b></div>`;
       }).join("");
       const n = mes.parcelas.length;
       tip.innerHTML = `<div class="t-mes">${rotuloMes(mes.mes, true)}</div>${linhas}<div class="t-linha t-total"><span>Total</span><span>${fmt(mes.total)}</span></div>${n ? `<div class="sub" style="margin-top:6px">${n} parcela${n > 1 ? "s" : ""} prevista${n > 1 ? "s" : ""}</div>` : ""}`;
@@ -189,7 +211,7 @@ function desenharGrafico(meses) {
 }
 
 function desenharTabela(meses) {
-  const cs = Object.keys(CARTOES);
+  const cs = visiveis();
   $("tabela-meses").innerHTML = `<div class="tabela-rolagem"><table><thead><tr><th>Mês</th>${cs.map((c) => `<th class="num">${CARTOES[c].nome}</th>`).join("")}<th class="num">Total</th><th>Situação</th></tr></thead><tbody>${meses
     .map((m) => {
       const real = Object.values(m.cartoes).some((c) => c.tipo === "real");
@@ -201,16 +223,16 @@ function desenharTabela(meses) {
 function desenharParcelas(ativas) {
   if (!ativas.length) { $("parcelas").innerHTML = `<p class="vazio">Nenhum parcelamento em andamento.</p>`; return; }
   $("parcelas").innerHTML = `<div class="tabela-rolagem"><table><thead><tr><th>Compra</th><th>Parcela</th><th class="num">Valor</th><th class="num">Falta</th><th>Última</th></tr></thead><tbody>${ativas
-    .map((p) => `<tr><td class="desc"><i class="chip" style="background:${cor(p.cartao)}" title="${CARTOES[p.cartao].nome}"></i> ${esc(p.descricao)}</td><td>${p.parcela}/${p.total_parcelas}<div class="barra-prog"><i style="width:${(p.parcela / p.total_parcelas) * 100}%;background:${cor(p.cartao)}"></i></div></td><td class="num">${fmt(p.valor)}</td><td class="num"><b>${fmt(p.restante)}</b></td><td>${rotuloMes(p.ultima_parcela)}</td></tr>`)
+    .map((p) => `<tr><td class="desc">${selo(p.cartao)} ${esc(p.descricao)}</td><td>${p.parcela}/${p.total_parcelas}<div class="barra-prog"><i style="width:${(p.parcela / p.total_parcelas) * 100}%;background:${cor(p.cartao)}"></i></div></td><td class="num">${fmt(p.valor)}</td><td class="num"><b>${fmt(p.restante)}</b></td><td>${rotuloMes(p.ultima_parcela)}</td></tr>`)
     .join("")}</tbody></table></div>`;
 }
 
-function desenharFaturas() {
-  const fs = [...estado.faturas].sort((a, b) => b.mes_ref.localeCompare(a.mes_ref) || a.cartao.localeCompare(b.cartao));
+function desenharFaturas(lista) {
+  const fs = [...lista].sort((a, b) => b.mes_ref.localeCompare(a.mes_ref) || a.cartao.localeCompare(b.cartao));
   if (!fs.length) { $("faturas").innerHTML = `<p class="vazio">Nenhuma fatura importada.</p>`; return; }
   $("faturas").innerHTML = fs.map((f) => {
     const confere = Math.abs(Number(f.total) - Number(f.soma_lancamentos)) < 0.05;
-    return `<div class="fatura-item"><div><div><i class="chip" style="background:${cor(f.cartao)}"></i> <b>${CARTOES[f.cartao].nome}</b> · ${rotuloMes(f.mes_ref, true)}</div>
+    return `<div class="fatura-item"><div><div>${selo(f.cartao, "grande")} <b>${CARTOES[f.cartao].nome}</b> · ${rotuloMes(f.mes_ref, true)}</div>
       <div class="det">Vence ${f.vencimento.split("-").reverse().join("/")} · ${fmt(Number(f.total))} · <span class="${confere ? "ok" : "alerta"}">${confere ? "✓ lançamentos conferem" : "⚠ soma " + fmt(Number(f.soma_lancamentos))}</span></div></div>
       <button class="btn mini fantasma" data-apagar="${f.id}">Remover</button></div>`;
   }).join("");
@@ -241,7 +263,7 @@ $("arquivo").addEventListener("change", async (e) => {
       const confere = r.total != null && Math.abs(r.total - r.soma_lancamentos) < 0.05;
       const parc = r.lancamentos.filter((l) => l.parcela && l.parcela < l.total_parcelas);
       const existe = estado.faturas.some((f) => f.cartao === r.cartao && f.mes_ref === r.mes_ref);
-      html.push(`<div class="previa-item"><div><i class="chip" style="background:${cor(r.cartao)}"></i> <b>${CARTOES[r.cartao].nome}</b> · vence ${r.vencimento.split("-").reverse().join("/")} · ${esc(arq.name)}</div>
+      html.push(`<div class="previa-item"><div>${selo(r.cartao, "grande")} <b>${CARTOES[r.cartao].nome}</b> · vence ${r.vencimento.split("-").reverse().join("/")} · ${esc(arq.name)}</div>
         <div class="sub">Total da fatura ${r.total != null ? fmt(r.total) : "?"} · ${r.lancamentos.length} lançamentos somando ${fmt(r.soma_lancamentos)} ·
         <span class="${confere ? "ok" : "alerta"}">${confere ? "✓ confere" : "⚠ não bate com o total — confira"}</span></div>
         <div class="sub">${parc.length} compras parceladas continuam nos próximos meses${existe ? ' · <b class="alerta">vai substituir a fatura já importada deste mês</b>' : ""}</div>
