@@ -48,3 +48,19 @@ begin
 end $$;
 revoke execute on function public.assumir_faturas_iniciais() from public, anon;
 grant execute on function public.assumir_faturas_iniciais() to authenticated;
+
+-- Correção: liberar acesso das tabelas para usuários logados (o projeto não concede automaticamente)
+grant select, insert, update, delete on public.faturas to authenticated;
+grant select, insert, update, delete on public.lancamentos to authenticated;
+
+-- Sessões anônimas não assumem as faturas iniciais
+create or replace function public.assumir_faturas_iniciais()
+returns int language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  if auth.uid() is null or coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) then return 0; end if;
+  update public.faturas set user_id = auth.uid() where user_id is null;
+  get diagnostics n = row_count;
+  update public.lancamentos set user_id = auth.uid() where user_id is null;
+  return n;
+end $$;
