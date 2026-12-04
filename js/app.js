@@ -265,8 +265,45 @@ function dadosFiltrados() {
   return { cs, faturas, lancamentos, ...proj, ref };
 }
 
+// ---------- teto de gastos (fica na conta do usuário) ----------
+const teto = () => { const v = Number(usuario?.user_metadata?.teto_gastos); return v > 0 ? v : null; };
+function lerValor(txt) {
+  txt = (txt || "").replace(/[R$\s]/g, "");
+  if (!txt) return null;
+  return Number(/,/.test(txt) ? txt.replace(/\./g, "").replace(",", ".") : txt);
+}
+function desenharAlertaTeto() {
+  const t = teto();
+  const el = $("alerta-teto");
+  const todas = estado.faturas; // o teto vale para o total de todos os cartões
+  const meses = [...new Set(todas.map((f) => f.mes_ref))].sort();
+  const ref = meses.includes(mesAtual()) ? mesAtual() : meses[meses.length - 1];
+  const total = todas.filter((f) => f.mes_ref === ref).reduce((s, f) => s + Number(f.total ?? f.soma_lancamentos), 0);
+  if (!t || !ref || total <= t) { el.hidden = true; return; }
+  $("alerta-teto-txt").textContent = `As faturas de ${rotuloMes(ref, true)} somam ${fmt(total)}, ${fmt(total - t)} acima do seu teto de ${fmt(t)}.`;
+  el.hidden = false;
+}
+$("config-teto").addEventListener("click", () => {
+  $("menu-conta").hidden = true;
+  const t = teto();
+  $("teto-valor").value = t ? t.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "";
+  $("dlg-teto").showModal();
+});
+$("form-teto").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = lerValor($("teto-valor").value);
+  if (v !== null && !(v > 0)) return aviso("Digite um valor válido, como 5.000,00.");
+  const { data, error } = await sb.auth.updateUser({ data: { teto_gastos: v } });
+  if (error) return aviso("Erro: " + error.message);
+  usuario = data.user;
+  $("dlg-teto").close();
+  aviso(v ? `Teto de gastos definido em ${fmt(v)}.` : "Alerta de teto desligado.");
+  desenhar();
+});
+
 function desenhar() {
   if (!usuario) return;
+  desenharAlertaTeto();
   const d = dadosFiltrados();
   const v = document.querySelector(".view:not([hidden])")?.dataset.view;
   if (v === "dashboard") desenharDashboard(d);
@@ -318,7 +355,8 @@ function desenharGrafico(meses, box) {
   const largura = Math.max(box.clientWidth || 760, meses.length * (innerWidth < 700 ? 44 : 34) + 56);
   const altura = 290, m = { t: 26, r: 6, b: 30, l: 48 };
   const iw = largura - m.l - m.r, ih = altura - m.t - m.b;
-  const max = Math.max(...meses.map((x) => x.total)) || 1;
+  const tetoGraf = filtro === "todos" ? teto() : null;
+  const max = Math.max(...meses.map((x) => x.total), tetoGraf || 0) || 1;
   const bruto = max / 4, mag = Math.pow(10, Math.floor(Math.log10(bruto)));
   const passo = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((v) => v >= bruto);
   const topo = passo * 4;
@@ -355,6 +393,10 @@ function desenharGrafico(meses, box) {
     s += `<text class="valor-topo" x="${cx}" y="${y(mes.total) - 7}" text-anchor="middle" pointer-events="none">${fmtCurto(mes.total)}</text>`;
     s += `<text class="rot-mes" x="${cx}" y="${altura - 9}" text-anchor="middle" pointer-events="none">${rotuloMes(mes.mes)}</text></g>`;
   });
+  if (tetoGraf) {
+    s += `<line class="linha-teto" x1="${m.l}" x2="${largura - m.r}" y1="${y(tetoGraf)}" y2="${y(tetoGraf)}" pointer-events="none"/>`;
+    s += `<text class="rot-teto" x="${largura - m.r - 4}" y="${y(tetoGraf) - 6}" text-anchor="end" pointer-events="none">teto ${fmtCurto(tetoGraf)}</text>`;
+  }
   s += `</svg>`;
   box.innerHTML = s;
 

@@ -46,6 +46,7 @@
       <div class="menu-conta" id="menu-conta" hidden>
         <div class="mc-nome" id="mc-nome"></div>
         <div class="mc-email" id="mc-email"></div>
+        <button id="config-teto">Teto de gastos</button>
         <button id="acesso-pessoas" hidden>Pessoas com acesso</button>
         <button id="mudar-nome">Alterar meu nome</button>
         <button id="sair">Sair</button>
@@ -88,6 +89,10 @@
       <div>
         <h1 class="ola" id="ola"></h1>
         <p class="sub" id="hoje"></p>
+      </div>
+      <div class="alerta-teto" id="alerta-teto" role="alert" hidden>
+        <span class="at-icone" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 22 20.5H2z"/><path d="M12 10v4.5M12 17.4v.1"/></svg></span>
+        <div><b>Limite de gastos excedido</b><span id="alerta-teto-txt"></span></div>
       </div>
       <div class="filtro" id="filtro" role="group" aria-label="Filtrar por cartão">
         <button data-filtro="todos" aria-pressed="true">Todos</button>
@@ -196,6 +201,20 @@
       <button class="btn escuro" id="confirmar-import">Salvar</button>
       <button class="btn claro" id="cancelar-import">Cancelar</button>
     </div>
+  </dialog>
+
+  <!-- Teto de gastos -->
+  <dialog id="dlg-teto">
+    <form id="form-teto" method="dialog">
+      <h2>Teto de gastos</h2>
+      <p class="sub">Valor máximo que você quer gastar por mês somando as faturas de todos os cartões. Se o total do mês passar disso, aparece um alerta vermelho no topo do painel.</p>
+      <label>Teto mensal (R$) <input type="text" id="teto-valor" inputmode="decimal" placeholder="Ex.: 5.000,00"></label>
+      <p class="sub">Deixe vazio para desligar o alerta.</p>
+      <div class="linha-botoes">
+        <button class="btn escuro" type="submit">Salvar</button>
+        <button class="btn claro" type="button" data-fechar>Cancelar</button>
+      </div>
+    </form>
   </dialog>
 
   <!-- Pessoas com acesso -->
