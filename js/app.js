@@ -279,7 +279,14 @@ function desenharAlertaTeto() {
   const meses = [...new Set(todas.map((f) => f.mes_ref))].sort();
   const ref = meses.includes(mesAtual()) ? mesAtual() : meses[meses.length - 1];
   const total = todas.filter((f) => f.mes_ref === ref).reduce((s, f) => s + Number(f.total ?? f.soma_lancamentos), 0);
-  if (!t || !ref || total <= t) { el.hidden = true; return; }
+  if (!t || !ref) { el.hidden = true; return; }
+  const acima = total > t;
+  el.classList.toggle("ok", !acima);
+  el.setAttribute("role", acima ? "alert" : "status");
+  $("alerta-teto-ic").innerHTML = acima
+    ? '<path d="M12 3.5 22 20.5H2z"/><path d="M12 10v4.5M12 17.4v.1"/>'
+    : '<circle cx="12" cy="12" r="9"/><path d="M7.5 12.3l3 3 6-6.3"/>';
+  $("alerta-teto-txt").textContent = acima ? "Limite de gastos excedido" : "Abaixo do limite de gastos";
   el.hidden = false;
 }
 $("config-teto").addEventListener("click", () => {
