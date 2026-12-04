@@ -388,16 +388,20 @@ dialog label { display: block; font-size: 13px; font-weight: 600; color: var(--t
 
 /* ============ Alerta de teto de gastos ============ */
 .alerta-teto {
-  display: flex; align-items: center; gap: 12px; margin-left: auto; max-width: 460px;
+  display: flex; align-items: center; gap: 12px; margin-left: auto; 
   background: #d92d20; color: #fff; padding: 10px 16px 10px 10px; border-radius: 18px;
-  box-shadow: 0 10px 26px rgba(217, 45, 32, .28); animation: alerta-entra .4s ease both;
+  box-shadow: 0 10px 26px rgba(217, 45, 32, .28); animation: alerta-pisca 1.2s ease-in-out infinite;
 }
 .alerta-teto .at-icone { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.16); flex: none; }
 .alerta-teto svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.alerta-teto b { display: block; font-size: 14px; }
+.alerta-teto b { display: block; font-size: 15px; white-space: nowrap; }
 .alerta-teto span { font-size: 13px; line-height: 1.35; color: #ffe4e0; }
 .alerta-teto + .filtro { margin-left: 0; }
-@keyframes alerta-entra { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes alerta-pisca {
+  0%, 100% { background: #d92d20; box-shadow: 0 0 0 0 rgba(217, 45, 32, .55); }
+  50% { background: #ff5a4a; box-shadow: 0 0 0 10px rgba(217, 45, 32, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .alerta-teto { animation: none; } }
 @media (max-width: 900px) { .alerta-teto { order: 3; max-width: none; width: 100%; margin-left: 0; } }
 .grafico .linha-teto { stroke: #d92d20; stroke-width: 1.5; stroke-dasharray: 6 4; }
 .grafico .rot-teto { fill: #d92d20; font-weight: 700; }

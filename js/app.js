@@ -280,7 +280,6 @@ function desenharAlertaTeto() {
   const ref = meses.includes(mesAtual()) ? mesAtual() : meses[meses.length - 1];
   const total = todas.filter((f) => f.mes_ref === ref).reduce((s, f) => s + Number(f.total ?? f.soma_lancamentos), 0);
   if (!t || !ref || total <= t) { el.hidden = true; return; }
-  $("alerta-teto-txt").textContent = `As faturas de ${rotuloMes(ref, true)} somam ${fmt(total)}, ${fmt(total - t)} acima do seu teto de ${fmt(t)}.`;
   el.hidden = false;
 }
 $("config-teto").addEventListener("click", () => {
