@@ -3,94 +3,212 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Painel de Faturas</title>
-<meta name="description" content="Projeção mês a mês das faturas dos cartões Bradesco e Itaú, com parcelas futuras.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='2' y='7' width='28' height='18' rx='4' fill='%23257de0'/><rect x='2' y='11' width='28' height='4' fill='%23ffffff'/></svg>">
+<title>Faturo · Controle de Faturas</title>
+<meta name="description" content="Controle das faturas dos cartões Bradesco e Itaú, com projeção das parcelas mês a mês.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%231f1d24'/><circle cx='16' cy='16' r='7' fill='none' stroke='%23f4dc72' stroke-width='3.5'/><circle cx='21.5' cy='10.5' r='2.6' fill='%23f4dc72'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/estilo.css">
 </head>
 <body>
-<div class="viz-root">
+<div class="moldura">
+
+  <!-- ======= TOPO ======= -->
   <header class="topo">
-    <div class="marca">
-      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="7" width="28" height="18" rx="4" fill="var(--accent)"/><rect x="2" y="11" width="28" height="4" fill="var(--surface-1)"/></svg>
-      <div>
-        <h1>Painel de Faturas</h1>
-        <p class="sub">Bradesco + Itaú · projeção das parcelas</p>
-      </div>
-    </div>
-    <div class="acoes" id="acoes" hidden>
-      <label class="btn primario" for="arquivo">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-        Importar faturas (PDF)
+    <a class="marca" href="#dashboard" aria-label="Faturo, ir para o dashboard">
+      <span class="marca-icone" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="22" height="22"><circle cx="16" cy="16" r="7.5" fill="none" stroke="currentColor" stroke-width="3.6"/><circle cx="22" cy="10" r="2.8" fill="currentColor"/></svg>
+      </span>
+      Faturo
+    </a>
+
+    <nav class="menu" id="menu" aria-label="Seções" hidden>
+      <a href="#dashboard" data-view="dashboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Dashboard</a>
+      <a href="#faturas" data-view="faturas">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg>Minhas faturas</a>
+      <a href="#despesas" data-view="despesas">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v12H4z"/><path d="M4 7l2-3h12l2 3M9 12h6"/></svg>Despesas</a>
+      <a href="#relatorios" data-view="relatorios">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Relatórios</a>
+      <a href="#cartoes" data-view="cartoes">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>Cartões</a>
+    </nav>
+
+    <div class="topo-dir" id="topo-dir" hidden>
+      <label class="btn amarelo" for="arquivo" title="Importar faturas em PDF">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+        <span class="some-mobile">Importar faturas</span>
       </label>
       <input type="file" id="arquivo" accept="application/pdf" multiple hidden>
-      <button class="btn fantasma" id="sair">Sair</button>
+      <button class="avatar" id="avatar" aria-haspopup="true" aria-expanded="false" title="Conta"></button>
+      <div class="menu-conta" id="menu-conta" hidden>
+        <div class="mc-nome" id="mc-nome"></div>
+        <div class="mc-email" id="mc-email"></div>
+        <button id="mudar-nome">Alterar meu nome</button>
+        <button id="sair">Sair</button>
+      </div>
     </div>
   </header>
 
-  <!-- Login -->
-  <section id="tela-login" class="cartao login" hidden>
-    <h2>Entrar</h2>
-    <p class="sub">Seus dados ficam protegidos no Supabase — só você vê.</p>
-    <form id="form-login">
+  <!-- ======= LOGIN ======= -->
+  <section id="tela-login" class="login" hidden>
+    <div class="login-lado">
+      <span class="pilula amarela">Controle de faturas</span>
+      <h1>Suas faturas e parcelas, <em>mês a mês</em>.</h1>
+      <p>Importe o PDF da fatura do Bradesco ou do Itaú e veja na hora quanto já está comprometido nos próximos meses.</p>
+      <div class="login-logos"><img src="img/bradesco.png" alt="Bradesco"><img src="img/itau.png" alt="Itaú"></div>
+    </div>
+    <form id="form-login" class="cartao login-form">
+      <h2 id="login-titulo">Entrar</h2>
+      <p class="sub" id="login-sub">Use seu e-mail e senha.</p>
+      <label id="campo-nome" hidden>Seu nome <input type="text" id="nome" autocomplete="given-name"></label>
       <label>E-mail <input type="email" id="email" required autocomplete="email"></label>
       <label>Senha <input type="password" id="senha" required minlength="6" autocomplete="current-password"></label>
-      <div class="linha-botoes">
-        <button class="btn primario" type="submit">Entrar</button>
-        <button class="btn fantasma" type="button" id="criar-conta">Criar conta</button>
-      </div>
+      <button class="btn escuro largo" type="submit" id="btn-login">Entrar</button>
+      <button class="link" type="button" id="alternar-login">Ainda não tem conta? <b>Criar conta</b></button>
       <p id="msg-login" class="msg" role="status"></p>
     </form>
   </section>
 
-  <main id="painel" hidden>
-    <div class="filtro" id="filtro" role="group" aria-label="Filtrar por cartão">
-      <button data-filtro="todos" aria-pressed="true">Todos</button>
-      <button data-filtro="bradesco" aria-pressed="false"><span class="selo" style="background:var(--serie-1)">B</span>Bradesco</button>
-      <button data-filtro="itau" aria-pressed="false"><span class="selo" style="background:var(--serie-2)">I</span>Itaú</button>
-    </div>
-    <section class="kpis" id="kpis"></section>
+  <!-- ======= APP ======= -->
+  <main id="app" hidden>
 
-    <section class="cartao">
-      <div class="cab-secao">
-        <div>
-          <h2>Mês a mês</h2>
-          <p class="sub">Barras cheias = fatura fechada · listradas = parcelas já previstas</p>
-        </div>
-        <div class="legenda" id="legenda"></div>
+    <div class="cabecalho">
+      <div>
+        <h1 class="ola" id="ola"></h1>
+        <p class="sub" id="hoje"></p>
       </div>
-      <div id="grafico" class="grafico"></div>
-      <div id="tooltip" class="tooltip" hidden></div>
-      <details class="tabela-wrap">
-        <summary>Ver como tabela</summary>
-        <div id="tabela-meses"></div>
-      </details>
+      <div class="filtro" id="filtro" role="group" aria-label="Filtrar por cartão">
+        <button data-filtro="todos" aria-pressed="true">Todos</button>
+        <button data-filtro="bradesco" aria-pressed="false"><img src="img/bradesco.png" alt="">Bradesco</button>
+        <button data-filtro="itau" aria-pressed="false"><img src="img/itau.png" alt="">Itaú</button>
+      </div>
+    </div>
+
+    <!-- DASHBOARD -->
+    <section class="view" data-view="dashboard">
+      <div class="kpis" id="kpis"></div>
+
+      <div class="grade-a">
+        <div class="coluna-esq">
+          <article class="cartao">
+            <div class="cab">
+              <div><h2>Evolução das despesas</h2><p class="sub">Cheio = fatura fechada · listrado = parcelas já previstas</p></div>
+              <div class="legenda" id="legenda"></div>
+            </div>
+            <div class="grafico" id="grafico"></div>
+          </article>
+          <div class="grade-b">
+            <article class="cartao">
+              <div class="cab"><div><h2>Gastos por categoria</h2><p class="sub" id="cat-sub"></p></div></div>
+              <div id="categorias"></div>
+            </article>
+            <article class="cartao">
+              <div class="cab"><div><h2>Próximas a vencer</h2><p class="sub">Faturas em aberto e previstas</p></div><a class="ver-todos" href="#faturas">Ver todas</a></div>
+              <div id="proximas"></div>
+            </article>
+          </div>
+        </div>
+        <div class="coluna-dir">
+          <article class="cartao escuro" id="resumo"></article>
+          <article class="cartao" id="calendario"></article>
+          <article class="cartao">
+            <div class="cab"><div><h2>Pagamentos</h2><p class="sub">Faturas pagas e histórico</p></div></div>
+            <div id="pagamentos"></div>
+          </article>
+        </div>
+      </div>
+
+      <article class="cartao">
+        <div class="cab"><div><h2>Parcelamentos em andamento</h2><p class="sub">Os que estão terminando aparecem primeiro</p></div><a class="ver-todos" href="#despesas">Ver todos</a></div>
+        <div id="parcelas-resumo" class="parcelas-grade"></div>
+      </article>
     </section>
 
-    <div class="duas-col">
-      <section class="cartao">
-        <h2>Parcelamentos em andamento</h2>
-        <p class="sub">Ordenados pelo valor que ainda falta pagar</p>
+    <!-- MINHAS FATURAS -->
+    <section class="view" data-view="faturas" hidden>
+      <article class="cartao">
+        <div class="cab"><div><h2>Minhas faturas</h2><p class="sub">Importar de novo o mesmo cartão e mês substitui a fatura anterior</p></div>
+          <div class="abas" id="abas-status" role="group" aria-label="Filtrar por situação">
+            <button data-status="todas" aria-pressed="true">Todas</button>
+            <button data-status="pendente" aria-pressed="false">Pendentes</button>
+            <button data-status="vencida" aria-pressed="false">Vencidas</button>
+            <button data-status="paga" aria-pressed="false">Pagas</button>
+          </div>
+        </div>
+        <div id="lista-faturas"></div>
+      </article>
+    </section>
+
+    <!-- DESPESAS -->
+    <section class="view" data-view="despesas" hidden>
+      <article class="cartao">
+        <div class="cab">
+          <div><h2>Despesas</h2><p class="sub" id="desp-sub"></p></div>
+          <div class="controles">
+            <select id="desp-mes" aria-label="Mês da fatura"></select>
+            <input type="search" id="desp-busca" placeholder="Buscar compra…" aria-label="Buscar compra">
+          </div>
+        </div>
+        <div class="chips" id="desp-cats"></div>
+        <div id="lista-despesas"></div>
+      </article>
+      <article class="cartao">
+        <div class="cab"><div><h2>Parcelamentos em andamento</h2><p class="sub">Ordenados pelos que estão terminando: menos parcelas faltando primeiro</p></div></div>
         <div id="parcelas"></div>
-      </section>
-      <section class="cartao">
-        <h2>Faturas importadas</h2>
-        <p class="sub">Importar de novo o mesmo cartão e mês substitui a anterior</p>
-        <div id="faturas"></div>
-      </section>
-    </div>
+      </article>
+    </section>
+
+    <!-- RELATÓRIOS -->
+    <section class="view" data-view="relatorios" hidden>
+      <div class="kpis kpis-3" id="rel-kpis"></div>
+      <article class="cartao">
+        <div class="cab"><div><h2>Resumo financeiro mês a mês</h2><p class="sub">Faturas fechadas e parcelas já previstas por cartão</p></div></div>
+        <div id="tabela-meses"></div>
+      </article>
+    </section>
+
+    <!-- CARTÕES -->
+    <section class="view" data-view="cartoes" hidden>
+      <div class="cartoes" id="lista-cartoes"></div>
+    </section>
   </main>
+
+  <!-- tooltip do gráfico -->
+  <div id="tooltip" class="tooltip" hidden></div>
 
   <!-- Prévia da importação -->
   <dialog id="dlg-import">
     <h2>Conferir importação</h2>
     <div id="previa"></div>
     <div class="linha-botoes">
-      <button class="btn primario" id="confirmar-import">Salvar</button>
-      <button class="btn fantasma" id="cancelar-import">Cancelar</button>
+      <button class="btn escuro" id="confirmar-import">Salvar</button>
+      <button class="btn claro" id="cancelar-import">Cancelar</button>
     </div>
+  </dialog>
+
+  <!-- Ver fatura -->
+  <dialog id="dlg-ver">
+    <div id="ver-conteudo"></div>
+    <div class="linha-botoes"><button class="btn claro" data-fechar>Fechar</button></div>
+  </dialog>
+
+  <!-- Editar fatura -->
+  <dialog id="dlg-editar">
+    <form id="form-editar" method="dialog">
+      <h2 id="editar-titulo">Editar fatura</h2>
+      <label>Valor total (R$) <input type="text" id="ed-total" inputmode="decimal" required></label>
+      <label>Vencimento <input type="date" id="ed-venc" required></label>
+      <label>Data de pagamento <input type="date" id="ed-pago"></label>
+      <p class="sub">Deixe a data de pagamento vazia se a fatura ainda não foi paga.</p>
+      <div class="linha-botoes">
+        <button class="btn escuro" type="submit" value="salvar">Salvar</button>
+        <button class="btn amarelo" type="button" id="ed-pagar-hoje">Paga hoje</button>
+        <button class="btn claro" type="button" data-fechar>Cancelar</button>
+      </div>
+    </form>
   </dialog>
 
   <div id="aviso" class="aviso" role="status" hidden></div>

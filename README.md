@@ -1,4 +1,4 @@
-# Painel de Faturas
+# Faturo · Painel de Faturas
 
 Painel mês a mês das faturas dos cartões **Bradesco (Amazon Mastercard)** e **Itaú**, com a projeção das compras parceladas nos meses seguintes.
 
@@ -11,6 +11,16 @@ Painel mês a mês das faturas dos cartões **Bradesco (Amazon Mastercard)** e *
 - **Projeção:** meses com fatura importada mostram o total real. Os meses depois da última fatura de cada cartão mostram só as parcelas já contratadas (compras novas entram quando você importar a próxima fatura).
 - Importar de novo o mesmo cartão e mês substitui a fatura anterior.
 
+## Telas
+
+- **Dashboard:** boas-vindas, indicadores (faturas cadastradas, pagas, pendentes, vencidas e despesas do mês), evolução das despesas, resumo do que já está comprometido, calendário com vencimentos (bolinha vermelha no dia de hoje), gastos por categoria, próximas a vencer, pagamentos e parcelamentos que estão terminando.
+- **Minhas faturas:** lista com status (paga, pendente, vencida) e ações de visualizar, editar (valor, vencimento, data de pagamento) e excluir.
+- **Despesas:** lançamentos de cada mês com busca e filtro por categoria, e todos os parcelamentos em andamento.
+- **Relatórios:** resumo mês a mês por cartão.
+- **Cartões:** visão por cartão, com atalho para filtrar o dashboard.
+
+O filtro Todos / Bradesco / Itaú vale para todas as telas.
+
 ## Estrutura
 
 | Arquivo | O que faz |
@@ -19,6 +29,8 @@ Painel mês a mês das faturas dos cartões **Bradesco (Amazon Mastercard)** e *
 | `js/app.js` | Login, gráfico, tabelas e importação |
 | `js/parser.js` | Leitura das faturas Bradesco/Itaú |
 | `js/projecao.js` | Cálculo mês a mês das parcelas |
+| `js/categorias.js` | Categorias por palavra-chave da descrição |
+| `img/` | Logos dos bancos |
 | `js/config.js` | URL e chave pública do Supabase |
 | `supabase/schema.sql` | Tabelas `faturas` e `lancamentos` com RLS |
 | `vendor/` | pdf.js (Apache-2.0) |

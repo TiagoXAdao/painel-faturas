@@ -43,6 +43,7 @@ export function projetar(faturas, lancamentos) {
         valor: Number(l.valor),
         parcela: l.parcela,
         total_parcelas: l.total_parcelas,
+        faltam: restantes,
         restante: r2(Number(l.valor) * restantes),
         ultima_parcela: somaMes(ultima.mes_ref, restantes),
       });
@@ -58,6 +59,7 @@ export function projetar(faturas, lancamentos) {
 
   const lista = Object.values(meses).sort((a, b) => a.mes.localeCompare(b.mes));
   for (const m of lista) m.total = r2(Object.values(m.cartoes).reduce((s, c) => s + c.valor, 0));
-  parcelasAtivas.sort((a, b) => b.restante - a.restante);
+  // Terminando primeiro: menos parcelas faltando; empate -> parcela mais adiantada; depois maior valor.
+  parcelasAtivas.sort((a, b) => a.faltam - b.faltam || b.parcela / b.total_parcelas - a.parcela / a.total_parcelas || b.valor - a.valor);
   return { meses: lista, parcelasAtivas };
 }

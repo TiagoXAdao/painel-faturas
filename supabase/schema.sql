@@ -64,3 +64,6 @@ begin
   update public.lancamentos set user_id = auth.uid() where user_id is null;
   return n;
 end $$;
+
+-- Data de pagamento da fatura (vazia = em aberto)
+alter table public.faturas add column if not exists pago_em date;

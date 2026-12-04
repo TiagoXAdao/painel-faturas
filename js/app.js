@@ -1,7 +1,8 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
 import * as pdfjs from "../vendor/pdf.min.mjs";
 import { lerFatura } from "./parser.js";
-import { projetar, rotuloMes, CARTOES } from "./projecao.js";
+import { projetar, rotuloMes, somaMes, CARTOES } from "./projecao.js";
+import { categoria, CATEGORIAS, OUTROS } from "./categorias.js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdf.worker.min.mjs", import.meta.url).href;
@@ -9,30 +10,30 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL("../vendor/pdf.worker.min.mjs", im
 // que fica no mesmo endereço (tiagoxadao.github.io) e no mesmo projeto Supabase.
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storageKey: "painel-faturas-auth" } });
 
+// ---------- utilidades ----------
 const $ = (id) => document.getElementById(id);
-const fmt = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const fmt = (v) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const fmtCurto = (v) => (v >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : Math.round(v).toString());
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const cor = (cartao) => `var(${CARTOES[cartao].cor})`;
-const selo = (c, extra = "") => `<span class="selo ${extra}" style="background:${cor(c)}" title="${CARTOES[c].nome}">${CARTOES[c].sigla}</span>`;
-
-// ---------- filtro por cartão ----------
-let filtro = "todos";
-try { filtro = localStorage.getItem("painel-filtro") || "todos"; } catch {}
-if (!["todos", ...Object.keys(CARTOES)].includes(filtro)) filtro = "todos";
-const visiveis = () => (filtro === "todos" ? Object.keys(CARTOES) : [filtro]);
-function marcarFiltro() {
-  document.querySelectorAll("#filtro button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filtro === filtro)));
-}
-document.querySelectorAll("#filtro button").forEach((b) =>
-  b.addEventListener("click", () => {
-    filtro = b.dataset.filtro;
-    try { localStorage.setItem("painel-filtro", filtro); } catch {}
-    marcarFiltro();
-    desenhar();
-  })
-);
-marcarFiltro();
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const cor = (c) => `var(--${c})`;
+const dataBR = (iso) => (iso ? iso.split("-").reverse().join("/") : "—");
+const r2 = (v) => Math.round(v * 100) / 100;
+const MESES_LONGOS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const mesAtual = () => hojeISO().slice(0, 7);
+const logo = (c, tam = "") => `<img class="logo ${tam} logo-${c}" src="img/${c}.png" alt="${CARTOES[c].nome}" title="${CARTOES[c].nome}">`;
+const ICONE = {
+  ver: '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  editar: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
+  excluir: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  ant: '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
+  prox: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+  doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  alerta: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+  carteira: '<path d="M3 7h18v13H3z"/><path d="M16 13h2M3 7l3-4h12l3 4"/>',
+};
 
 function aviso(txt, ms = 3500) {
   const el = $("aviso");
@@ -42,56 +43,141 @@ function aviso(txt, ms = 3500) {
   aviso.t = setTimeout(() => (el.hidden = true), ms);
 }
 
+function statusFatura(f) {
+  if (f.pago_em) return "paga";
+  return f.vencimento < hojeISO() ? "vencida" : "pendente";
+}
+const ROT_STATUS = { paga: "Paga", pendente: "Pendente", vencida: "Vencida" };
+const pill = (s) => `<span class="status ${s}">${ROT_STATUS[s]}</span>`;
+const nomeFatura = (f) => `Fatura ${CARTOES[f.cartao].nome} · ${MESES_LONGOS[+f.mes_ref.slice(5) - 1]}/${f.mes_ref.slice(0, 4)}`;
+
 // ---------- autenticação ----------
+let usuario = null;
+let carregado = false;
+let modoCadastro = false;
+
 async function iniciar() {
   const { data } = await sb.auth.getSession();
   mostrar(data.session);
   sb.auth.onAuthStateChange((_e, sessao) => mostrar(sessao));
 }
 
-let carregado = false;
 function mostrar(sessao) {
   if (sessao?.user?.is_anonymous) { sb.auth.signOut(); sessao = null; }
-  $("tela-login").hidden = !!sessao;
-  $("painel").hidden = !sessao;
-  $("acoes").hidden = !sessao;
-  if (sessao && !carregado) {
-    carregado = true;
-    sb.rpc("assumir_faturas_iniciais").then(carregar);
-  }
-  if (!sessao) carregado = false;
+  usuario = sessao?.user || null;
+  const logado = !!usuario;
+  $("tela-login").hidden = logado;
+  $("app").hidden = !logado;
+  $("menu").hidden = !logado;
+  $("topo-dir").hidden = !logado; // botão de importar só aparece logado
+  if (logado) {
+    atualizarSaudacao();
+    if (!carregado) { carregado = true; sb.rpc("assumir_faturas_iniciais").then(carregar); }
+    rotear();
+  } else carregado = false;
 }
+
+function nomeUsuario() {
+  const n = usuario?.user_metadata?.nome;
+  if (n) return n;
+  const base = (usuario?.email || "").split("@")[0].split(/[._\-+\d]/)[0];
+  return base ? base[0].toUpperCase() + base.slice(1) : "você";
+}
+function atualizarSaudacao() {
+  const nome = nomeUsuario();
+  const h = new Date().getHours();
+  const per = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+  $("ola").textContent = `Bem-vindo, ${nome} 👋`;
+  const d = new Date();
+  $("hoje").textContent = `${per}! Hoje é ${d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`;
+  $("avatar").textContent = nome.slice(0, 1).toUpperCase();
+  $("mc-nome").textContent = nome;
+  $("mc-email").textContent = usuario?.email || "";
+}
+
+function alternarModo(cadastro) {
+  modoCadastro = cadastro;
+  $("campo-nome").hidden = !cadastro;
+  $("login-titulo").textContent = cadastro ? "Criar conta" : "Entrar";
+  $("login-sub").textContent = cadastro ? "Leva menos de um minuto." : "Use seu e-mail e senha.";
+  $("btn-login").textContent = cadastro ? "Criar conta" : "Entrar";
+  $("alternar-login").innerHTML = cadastro ? "Já tem conta? <b>Entrar</b>" : "Ainda não tem conta? <b>Criar conta</b>";
+  $("senha").autocomplete = cadastro ? "new-password" : "current-password";
+  $("msg-login").textContent = "";
+}
+$("alternar-login").addEventListener("click", () => alternarModo(!modoCadastro));
 
 $("form-login").addEventListener("submit", async (e) => {
   e.preventDefault();
   const msg = $("msg-login");
+  const email = $("email").value.trim(), senha = $("senha").value;
   msg.className = "msg";
+  if (modoCadastro) {
+    msg.textContent = "Criando conta…";
+    const nome = $("nome").value.trim();
+    const { data, error } = await sb.auth.signUp({ email, password: senha, options: { data: nome ? { nome } : {}, emailRedirectTo: location.origin + location.pathname } });
+    if (error) { msg.className = "msg erro"; msg.textContent = error.message; return; }
+    msg.className = "msg ok";
+    msg.textContent = data.session ? "Conta criada!" : "Conta criada. Confirme pelo link no seu e-mail e depois entre aqui.";
+    return;
+  }
   msg.textContent = "Entrando…";
-  const { error } = await sb.auth.signInWithPassword({ email: $("email").value, password: $("senha").value });
+  const { error } = await sb.auth.signInWithPassword({ email, password: senha });
   if (error) {
     msg.className = "msg erro";
     msg.textContent = /confirm/i.test(error.message) ? "Confirme seu e-mail pelo link que enviamos e tente de novo." : "E-mail ou senha incorretos.";
   } else msg.textContent = "";
 });
 
-$("criar-conta").addEventListener("click", async () => {
-  const msg = $("msg-login");
-  const email = $("email").value, senha = $("senha").value;
-  if (!email || senha.length < 6) {
-    msg.className = "msg erro";
-    msg.textContent = "Preencha e-mail e uma senha de pelo menos 6 caracteres.";
-    return;
-  }
-  const { data, error } = await sb.auth.signUp({ email, password: senha, options: { emailRedirectTo: location.origin + location.pathname } });
-  if (error) { msg.className = "msg erro"; msg.textContent = error.message; return; }
-  msg.className = "msg ok";
-  msg.textContent = data.session ? "Conta criada!" : "Conta criada. Abra o e-mail de confirmação e depois entre aqui.";
+// menu da conta
+$("avatar").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const m = $("menu-conta");
+  m.hidden = !m.hidden;
+  $("avatar").setAttribute("aria-expanded", String(!m.hidden));
+});
+document.addEventListener("click", (e) => { if (!$("menu-conta").contains(e.target)) $("menu-conta").hidden = true; });
+$("sair").addEventListener("click", () => { $("menu-conta").hidden = true; sb.auth.signOut(); });
+$("mudar-nome").addEventListener("click", async () => {
+  $("menu-conta").hidden = true;
+  const nome = prompt("Como você quer ser chamado?", nomeUsuario());
+  if (!nome || !nome.trim()) return;
+  const { data, error } = await sb.auth.updateUser({ data: { nome: nome.trim() } });
+  if (error) return aviso("Erro: " + error.message);
+  usuario = data.user;
+  atualizarSaudacao();
 });
 
-$("sair").addEventListener("click", () => sb.auth.signOut());
+// ---------- navegação ----------
+const VIEWS = ["dashboard", "faturas", "despesas", "relatorios", "cartoes"];
+function rotear() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "dashboard";
+  document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== v));
+  document.querySelectorAll("#menu a").forEach((a) => (a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  $("tooltip").hidden = true;
+  if (estado.faturas.length) desenhar();
+}
+addEventListener("hashchange", () => { rotear(); scrollTo({ top: 0, behavior: "smooth" }); });
+
+// ---------- filtro por cartão ----------
+let filtro = "todos";
+try { filtro = localStorage.getItem("painel-filtro") || "todos"; } catch {}
+if (!["todos", ...Object.keys(CARTOES)].includes(filtro)) filtro = "todos";
+const visiveis = () => (filtro === "todos" ? Object.keys(CARTOES) : [filtro]);
+function definirFiltro(f) {
+  filtro = f;
+  try { localStorage.setItem("painel-filtro", filtro); } catch {}
+  document.querySelectorAll("#filtro button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filtro === filtro)));
+  desenhar();
+}
+document.querySelectorAll("#filtro button").forEach((b) => b.addEventListener("click", () => definirFiltro(b.dataset.filtro)));
+document.querySelectorAll("#filtro button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filtro === filtro)));
 
 // ---------- dados ----------
 let estado = { faturas: [], lancamentos: [] };
+let calMes = mesAtual();
+let statusLista = "todas";
+let despMes = null, despBusca = "", despCat = null;
 
 async function carregar() {
   const [f, l] = await Promise.all([
@@ -103,46 +189,70 @@ async function carregar() {
   desenhar();
 }
 
-function desenhar() {
+function dadosFiltrados() {
   const cs = visiveis();
   const faturas = estado.faturas.filter((f) => cs.includes(f.cartao));
   const ids = new Set(faturas.map((f) => f.id));
-  const { meses, parcelasAtivas } = projetar(faturas, estado.lancamentos.filter((l) => ids.has(l.fatura_id)));
-  desenharKpis(meses, parcelasAtivas);
-  desenharLegenda();
-  desenharGrafico(meses);
-  desenharTabela(meses);
-  desenharParcelas(parcelasAtivas);
-  desenharFaturas(faturas);
+  const lancamentos = estado.lancamentos.filter((l) => ids.has(l.fatura_id));
+  const proj = projetar(faturas, lancamentos);
+  const reais = [...new Set(faturas.map((f) => f.mes_ref))].sort();
+  // mês de referência: o mês atual se tiver fatura; senão a fatura mais recente
+  const ref = reais.includes(mesAtual()) ? mesAtual() : reais[reais.length - 1] || null;
+  return { cs, faturas, lancamentos, ...proj, ref };
 }
 
-function desenharKpis(meses, ativas) {
-  const reais = meses.filter((m) => Object.values(m.cartoes).some((c) => c.tipo === "real"));
-  const atual = reais[reais.length - 1];
-  const futuros = meses.filter((m) => atual && m.mes > atual.mes);
-  const prox = futuros[0];
-  const comprometido = futuros.reduce((s, m) => s + m.total, 0);
-  const fim = futuros.length ? futuros[futuros.length - 1].mes : null;
-  const k = (rot, val, det) => `<div class="kpi"><div class="rot">${rot}</div><div class="val">${val}</div><div class="det">${det}</div></div>`;
-  $("kpis").innerHTML = !atual
-    ? k("Nenhuma fatura ainda", "—", "Use “Importar faturas” para começar")
-    : k(`Faturas de ${rotuloMes(atual.mes, true)}`, fmt(atual.total), Object.entries(atual.cartoes).map(([c, v]) => `${CARTOES[c].nome} ${fmt(v.valor)}`).join(" · ")) +
-      k(prox ? `Já previsto para ${rotuloMes(prox.mes, true)}` : "Próximo mês", prox ? fmt(prox.total) : fmt(0), "só parcelas já contratadas; compras novas somam a isso") +
-      k("Total já comprometido", fmt(comprometido), fim ? `de ${rotuloMes(futuros[0].mes)} até ${rotuloMes(fim)}` : "sem parcelas futuras") +
-      k("Parcelamentos ativos", String(ativas.length), ativas.length ? `maior: ${esc(ativas[0].descricao)} (${fmt(ativas[0].restante)})` : "");
+function desenhar() {
+  if (!usuario) return;
+  const d = dadosFiltrados();
+  const v = document.querySelector(".view:not([hidden])")?.dataset.view;
+  if (v === "dashboard") desenharDashboard(d);
+  if (v === "faturas") desenharListaFaturas(d);
+  if (v === "despesas") desenharDespesas(d);
+  if (v === "relatorios") desenharRelatorios(d);
+  if (v === "cartoes") desenharCartoes();
 }
 
-function desenharLegenda() {
+// ================= DASHBOARD =================
+function desenharDashboard(d) {
+  desenharKpis(d);
+  desenharLegenda(d.cs);
+  desenharGrafico(d.meses, $("grafico"));
+  desenharResumo(d);
+  desenharCalendario(d);
+  desenharCategorias(d);
+  desenharProximas(d);
+  desenharPagamentos(d);
+  desenharParcelasResumo(d.parcelasAtivas);
+}
+
+function kpi(rot, val, det, icone, classeIcone, extra = "") {
+  return `<div class="kpi ${extra}"><div class="k-topo"><span class="k-icone ${classeIcone}"><svg viewBox="0 0 24 24">${icone}</svg></span><span class="k-rot">${rot}</span></div><div class="k-val">${val}</div><div class="k-det">${det}</div></div>`;
+}
+
+function desenharKpis(d) {
+  const st = d.faturas.map(statusFatura);
+  const n = (s) => st.filter((x) => x === s).length;
+  const doMes = d.faturas.filter((f) => f.mes_ref === d.ref);
+  const totalMes = doMes.reduce((s, f) => s + Number(f.total), 0);
+  const valorPend = d.faturas.filter((f) => statusFatura(f) !== "paga").reduce((s, f) => s + Number(f.total), 0);
+  $("kpis").innerHTML =
+    kpi("Faturas cadastradas", d.faturas.length, `${new Set(d.faturas.map((f) => f.cartao)).size} cartão(ões)`, ICONE.doc, "ic-neutro") +
+    kpi("Faturas pagas", n("paga"), n("paga") ? "em dia" : "marque em Minhas faturas", ICONE.check, "ic-ok") +
+    kpi("Faturas pendentes", n("pendente"), n("pendente") ? `${fmt(valorPend)} em aberto` : "nada em aberto", ICONE.relogio, "ic-pend") +
+    kpi("Faturas vencidas", n("vencida"), n("vencida") ? "atenção ao pagamento" : "nenhuma vencida", ICONE.alerta, "ic-venc") +
+    kpi(d.ref ? `Despesas de ${rotuloMes(d.ref, true)}` : "Despesas do mês", fmt(totalMes), doMes.map((f) => `${CARTOES[f.cartao].nome} ${fmt(f.total)}`).join(" · ") || "sem fatura", ICONE.carteira, "", "destaque");
+}
+
+function desenharLegenda(cs) {
   $("legenda").innerHTML =
-    visiveis().map((c) => `<span>${selo(c)}${CARTOES[c].nome}</span>`).join("") +
-    `<span><svg width="12" height="12" aria-hidden="true"><rect width="12" height="12" rx="3" fill="url(#hach-leg)"/><defs><pattern id="hach-leg" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="var(--surface-2)"/><rect width="2" height="4" fill="var(--text-secondary)"/></pattern></defs></svg>Previsto</span>`;
+    cs.map((c) => `<span>${logo(c, "p")}${CARTOES[c].nome}</span>`).join("") +
+    `<span><svg width="14" height="14" aria-hidden="true"><defs><pattern id="hach-leg" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#f0ece4"/><rect width="2" height="4" fill="#9a968c"/></pattern></defs><rect width="14" height="14" rx="4" fill="url(#hach-leg)"/></svg>Previsto</span>`;
 }
 
-function desenharGrafico(meses) {
-  const box = $("grafico");
+function desenharGrafico(meses, box) {
   if (!meses.length) { box.innerHTML = `<p class="vazio">Importe uma fatura para ver o gráfico.</p>`; return; }
-  const largura = Math.max(box.clientWidth || 800, meses.length * 46 + 60);
-  const altura = 300, m = { t: 24, r: 8, b: 28, l: 52 };
+  const largura = Math.max(box.clientWidth || 760, meses.length * (innerWidth < 700 ? 44 : 34) + 56);
+  const altura = 290, m = { t: 26, r: 6, b: 30, l: 48 };
   const iw = largura - m.l - m.r, ih = altura - m.t - m.b;
   const max = Math.max(...meses.map((x) => x.total)) || 1;
   const bruto = max / 4, mag = Math.pow(10, Math.floor(Math.log10(bruto)));
@@ -150,38 +260,38 @@ function desenharGrafico(meses) {
   const topo = passo * 4;
   const y = (v) => m.t + ih - (v / topo) * ih;
   const col = iw / meses.length;
-  const bw = Math.min(40, col * 0.62);
-  const ticks = 4;
+  const bw = Math.min(30, col * 0.56);
+  const cs = visiveis();
+  const hoje = mesAtual();
 
   let s = `<svg width="${largura}" height="${altura}" role="img" aria-label="Valor das faturas por mês">`;
-  s += `<defs>${Object.keys(CARTOES).map((c) => `<pattern id="hach-${c}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${cor(c)}" opacity=".28"/><rect width="2.5" height="6" fill="${cor(c)}"/></pattern>`).join("")}</defs>`;
-  for (let i = 0; i <= ticks; i++) {
-    const v = (topo / ticks) * i;
-    s += `<line x1="${m.l}" x2="${largura - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" />`;
-    s += `<text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${fmtCurto(v)}</text>`;
+  s += `<defs>${cs.map((c) => `<pattern id="hach-${c}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${cor(c)}" opacity=".22"/><rect width="2.5" height="6" fill="${cor(c)}"/></pattern>`).join("")}</defs>`;
+  for (let i = 0; i <= 4; i++) {
+    const v = passo * i;
+    s += `<line x1="${m.l}" x2="${largura - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grade)" ${i ? 'stroke-dasharray="3 4"' : ""}/>`;
+    s += `<text x="${m.l - 10}" y="${y(v) + 4}" text-anchor="end">${fmtCurto(v)}</text>`;
   }
   meses.forEach((mes, i) => {
     const cx = m.l + col * i + col / 2;
-    s += `<g class="coluna" data-i="${i}"><rect class="alvo" x="${m.l + col * i}" y="${m.t}" width="${col}" height="${ih}" rx="6"/>`;
+    s += `<g class="coluna${mes.mes === hoje ? " hoje" : ""}" data-i="${i}"><rect class="alvo" x="${m.l + col * i + 2}" y="${m.t - 6}" width="${col - 4}" height="${ih + 6}" rx="10"/>`;
     let acum = 0;
-    const segs = visiveis().filter((c) => mes.cartoes[c]?.valor > 0);
+    const segs = cs.filter((c) => mes.cartoes[c]?.valor > 0);
     segs.forEach((c, j) => {
       const v = mes.cartoes[c];
       const y0 = y(acum), y1 = y(acum + v.valor);
       const gap = j > 0 ? 2 : 0;
-      const h = Math.max(0, y0 - y1 - gap);
       const fill = v.tipo === "real" ? cor(c) : `url(#hach-${c})`;
-      const ultimo = j === segs.length - 1;
-      // topo arredondado só no último segmento
-      s += ultimo
-        ? `<path d="M${cx - bw / 2},${y0 - gap} V${y1 + 4} Q${cx - bw / 2},${y1} ${cx - bw / 2 + 4},${y1} H${cx + bw / 2 - 4} Q${cx + bw / 2},${y1} ${cx + bw / 2},${y1 + 4} V${y0 - gap} Z" fill="${fill}" pointer-events="none"/>`
-        : `<rect x="${cx - bw / 2}" y="${y1}" width="${bw}" height="${h}" fill="${fill}" pointer-events="none"/>`;
+      const ult = j === segs.length - 1;
+      const rr = Math.min(8, bw / 2, y0 - gap - y1);
+      s += ult && rr > 0
+        ? `<path d="M${cx - bw / 2},${y0 - gap} V${y1 + rr} Q${cx - bw / 2},${y1} ${cx - bw / 2 + rr},${y1} H${cx + bw / 2 - rr} Q${cx + bw / 2},${y1} ${cx + bw / 2},${y1 + rr} V${y0 - gap} Z" fill="${fill}" pointer-events="none"/>`
+        : `<rect x="${cx - bw / 2}" y="${y1}" width="${bw}" height="${Math.max(0, y0 - y1 - gap)}" fill="${fill}" pointer-events="none"/>`;
       acum += v.valor;
     });
-    s += `<text class="valor-topo" x="${cx}" y="${y(mes.total) - 6}" text-anchor="middle" pointer-events="none">${fmtCurto(mes.total)}</text>`;
-    s += `<text x="${cx}" y="${altura - 8}" text-anchor="middle" pointer-events="none">${rotuloMes(mes.mes)}</text></g>`;
+    s += `<text class="valor-topo" x="${cx}" y="${y(mes.total) - 7}" text-anchor="middle" pointer-events="none">${fmtCurto(mes.total)}</text>`;
+    s += `<text class="rot-mes" x="${cx}" y="${altura - 9}" text-anchor="middle" pointer-events="none">${rotuloMes(mes.mes)}</text></g>`;
   });
-  s += `<line x1="${m.l}" x2="${largura - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--border)"/></svg>`;
+  s += `</svg>`;
   box.innerHTML = s;
 
   const tip = $("tooltip");
@@ -190,19 +300,19 @@ function desenharGrafico(meses) {
       box.querySelectorAll(".coluna.ativa").forEach((x) => x.classList.remove("ativa"));
       g.classList.add("ativa");
       const mes = meses[+g.dataset.i];
-      const linhas = visiveis().filter((c) => mes.cartoes[c]).map((c) => {
+      const linhas = cs.filter((c) => mes.cartoes[c]).map((c) => {
         const v = mes.cartoes[c];
-        return `<div class="t-linha"><span>${selo(c)} ${CARTOES[c].nome} <span class="tag">${v.tipo === "real" ? "fatura" : "previsto"}</span></span><b>${fmt(v.valor)}</b></div>`;
+        return `<div class="t-linha"><span>${logo(c, "p")} ${CARTOES[c].nome} <span class="t-tag">${v.tipo === "real" ? "fatura" : "previsto"}</span></span><b>${fmt(v.valor)}</b></div>`;
       }).join("");
       const n = mes.parcelas.length;
-      tip.innerHTML = `<div class="t-mes">${rotuloMes(mes.mes, true)}</div>${linhas}<div class="t-linha t-total"><span>Total</span><span>${fmt(mes.total)}</span></div>${n ? `<div class="sub" style="margin-top:6px">${n} parcela${n > 1 ? "s" : ""} prevista${n > 1 ? "s" : ""}</div>` : ""}`;
+      tip.innerHTML = `<div class="t-mes">${MESES_LONGOS[+mes.mes.slice(5) - 1]} de ${mes.mes.slice(0, 4)}</div>${linhas}<div class="t-linha t-total"><span>Total</span><span>${fmt(mes.total)}</span></div>${n ? `<div style="margin-top:6px;color:#b9b5c0;font-size:12px">${n} parcela${n > 1 ? "s" : ""} prevista${n > 1 ? "s" : ""}</div>` : ""}`;
       tip.hidden = false;
       const r = tip.getBoundingClientRect();
-      let x = ev.clientX + 14, yy = ev.clientY + 14;
-      if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14;
-      if (yy + r.height > innerHeight - 8) yy = ev.clientY - r.height - 14;
-      tip.style.left = x + "px";
-      tip.style.top = yy + "px";
+      let x = ev.clientX + 16, yy = ev.clientY + 16;
+      if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 16;
+      if (yy + r.height > innerHeight - 8) yy = ev.clientY - r.height - 16;
+      tip.style.left = Math.max(8, x) + "px";
+      tip.style.top = Math.max(8, yy) + "px";
     };
     g.addEventListener("mousemove", mostrarTip);
     g.addEventListener("click", mostrarTip);
@@ -210,42 +320,295 @@ function desenharGrafico(meses) {
   });
 }
 
-function desenharTabela(meses) {
-  const cs = visiveis();
-  $("tabela-meses").innerHTML = `<div class="tabela-rolagem"><table><thead><tr><th>Mês</th>${cs.map((c) => `<th class="num">${CARTOES[c].nome}</th>`).join("")}<th class="num">Total</th><th>Situação</th></tr></thead><tbody>${meses
-    .map((m) => {
-      const real = Object.values(m.cartoes).some((c) => c.tipo === "real");
-      return `<tr><td>${rotuloMes(m.mes, true)}</td>${cs.map((c) => `<td class="num">${m.cartoes[c] ? fmt(m.cartoes[c].valor) : "—"}</td>`).join("")}<td class="num"><b>${fmt(m.total)}</b></td><td><span class="tag">${real ? "fatura fechada" : "previsto"}</span></td></tr>`;
-    })
-    .join("")}</tbody></table></div>`;
+function desenharResumo(d) {
+  const futuros = d.meses.filter((m) => d.ref && m.mes > d.ref);
+  const prox = futuros[0];
+  const comprometido = futuros.reduce((s, m) => s + m.total, 0);
+  const porCartao = d.cs.map((c) => ({ c, v: futuros.reduce((s, m) => s + (m.cartoes[c]?.valor || 0), 0) }));
+  const tot = porCartao.reduce((s, x) => s + x.v, 0) || 1;
+  const fim = futuros.length ? futuros[futuros.length - 1].mes : null;
+  $("resumo").innerHTML = `<span class="resumo-deco"></span>
+    <div class="resumo-rot">Resumo financeiro · já comprometido</div>
+    <div class="resumo-val">${fmt(comprometido)}</div>
+    <div class="resumo-linhas">
+      <div class="resumo-linha"><span>Próximo mês${prox ? ` (${rotuloMes(prox.mes)})` : ""}</span><b>${fmt(prox?.total || 0)}</b></div>
+      <div class="resumo-linha"><span>Parcelamentos ativos</span><b>${d.parcelasAtivas.length}</b></div>
+      <div class="resumo-linha"><span>Última parcela</span><b>${fim ? rotuloMes(fim, true) : "—"}</b></div>
+    </div>
+    ${comprometido ? `<div class="resumo-barra">${porCartao.filter((x) => x.v).map((x) => `<i style="width:${(x.v / tot) * 100}%;background:${cor(x.c)}" title="${CARTOES[x.c].nome} ${fmt(x.v)}"></i>`).join("")}</div>
+    <div class="resumo-linhas">${porCartao.filter((x) => x.v).map((x) => `<div class="resumo-linha"><span>${logo(x.c, "p")} ${CARTOES[x.c].nome}</span><b>${fmt(x.v)}</b></div>`).join("")}</div>` : ""}`;
 }
 
-function desenharParcelas(ativas) {
-  if (!ativas.length) { $("parcelas").innerHTML = `<p class="vazio">Nenhum parcelamento em andamento.</p>`; return; }
-  $("parcelas").innerHTML = `<div class="tabela-rolagem"><table><thead><tr><th>Compra</th><th>Parcela</th><th class="num">Valor</th><th class="num">Falta</th><th>Última</th></tr></thead><tbody>${ativas
-    .map((p) => `<tr><td class="desc">${selo(p.cartao)} ${esc(p.descricao)}</td><td>${p.parcela}/${p.total_parcelas}<div class="barra-prog"><i style="width:${(p.parcela / p.total_parcelas) * 100}%;background:${cor(p.cartao)}"></i></div></td><td class="num">${fmt(p.valor)}</td><td class="num"><b>${fmt(p.restante)}</b></td><td>${rotuloMes(p.ultima_parcela)}</td></tr>`)
-    .join("")}</tbody></table></div>`;
+// ---------- calendário ----------
+function eventosCalendario(d) {
+  const ev = d.faturas.map((f) => ({ data: f.vencimento, cartao: f.cartao, valor: Number(f.total), tipo: statusFatura(f), previsto: false }));
+  // vencimentos previstos: mesmo dia da última fatura de cada cartão, nos meses com parcelas
+  for (const c of d.cs) {
+    const ult = d.faturas.filter((f) => f.cartao === c).sort((a, b) => a.mes_ref.localeCompare(b.mes_ref)).pop();
+    if (!ult) continue;
+    const dia = +ult.vencimento.slice(8);
+    for (const m of d.meses) {
+      if (m.mes <= ult.mes_ref || !m.cartoes[c]) continue;
+      const [a, mm] = m.mes.split("-").map(Number);
+      const dd = Math.min(dia, new Date(a, mm, 0).getDate());
+      ev.push({ data: `${m.mes}-${String(dd).padStart(2, "0")}`, cartao: c, valor: m.cartoes[c].valor, tipo: "previsto", previsto: true });
+    }
+  }
+  return ev;
 }
 
-function desenharFaturas(lista) {
-  const fs = [...lista].sort((a, b) => b.mes_ref.localeCompare(a.mes_ref) || a.cartao.localeCompare(b.cartao));
-  if (!fs.length) { $("faturas").innerHTML = `<p class="vazio">Nenhuma fatura importada.</p>`; return; }
-  $("faturas").innerHTML = fs.map((f) => {
-    const confere = Math.abs(Number(f.total) - Number(f.soma_lancamentos)) < 0.05;
-    return `<div class="fatura-item"><div><div>${selo(f.cartao, "grande")} <b>${CARTOES[f.cartao].nome}</b> · ${rotuloMes(f.mes_ref, true)}</div>
-      <div class="det">Vence ${f.vencimento.split("-").reverse().join("/")} · ${fmt(Number(f.total))} · <span class="${confere ? "ok" : "alerta"}">${confere ? "✓ lançamentos conferem" : "⚠ soma " + fmt(Number(f.soma_lancamentos))}</span></div></div>
-      <button class="btn mini fantasma" data-apagar="${f.id}">Remover</button></div>`;
+function desenharCalendario(d) {
+  const ev = eventosCalendario(d);
+  const [a, m] = calMes.split("-").map(Number);
+  const primeiro = new Date(a, m - 1, 1).getDay();
+  const nDias = new Date(a, m, 0).getDate();
+  const nAnt = new Date(a, m - 1, 0).getDate();
+  const hoje = hojeISO();
+  let dias = "";
+  for (let i = primeiro - 1; i >= 0; i--) dias += `<div class="cal-dia fora"><span class="n">${nAnt - i}</span></div>`;
+  for (let dia = 1; dia <= nDias; dia++) {
+    const iso = `${calMes}-${String(dia).padStart(2, "0")}`;
+    const doDia = ev.filter((e) => e.data === iso);
+    const cls = ["cal-dia"];
+    if (iso === hoje) cls.push("hoje");
+    if (doDia.length) cls.push("venc");
+    if (doDia.length && doDia.every((e) => e.tipo === "paga")) cls.push("paga");
+    const titulo = doDia.map((e) => `${CARTOES[e.cartao].nome}: ${fmt(e.valor)} (${e.previsto ? "previsto" : ROT_STATUS[e.tipo].toLowerCase()})`).join("\n");
+    dias += `<div class="${cls.join(" ")}"${titulo ? ` title="${esc(titulo)}"` : ""}${iso === hoje ? ' aria-current="date"' : ""}><span class="n">${dia}</span></div>`;
+  }
+  const resto = (7 - ((primeiro + nDias) % 7)) % 7;
+  for (let i = 1; i <= resto; i++) dias += `<div class="cal-dia fora"><span class="n">${i}</span></div>`;
+
+  const doMes = ev.filter((e) => e.data.startsWith(calMes)).sort((x, y) => x.data.localeCompare(y.data));
+  $("calendario").innerHTML = `
+    <div class="cal-cab"><h2>${MESES_LONGOS[m - 1]} ${a}</h2>
+      <div class="cal-nav"><button class="icone-btn" id="cal-ant" aria-label="Mês anterior">${ICONE.ant}</button><button class="icone-btn" id="cal-prox" aria-label="Próximo mês">${ICONE.prox}</button></div></div>
+    <div class="cal-semana"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div>
+    <div class="cal-dias">${dias}</div>
+    <div class="cal-eventos">${doMes.length ? doMes.map((e) => `<div class="cal-evento"><span class="data">${e.data.slice(8)}/${e.data.slice(5, 7)}</span>${logo(e.cartao, "p")}<span>${CARTOES[e.cartao].nome}${e.previsto ? ' <span class="tag">previsto</span>' : ""}</span><span class="valor">${fmt(e.valor)}</span></div>`).join("") : `<div class="sub">Nenhum vencimento neste mês.</div>`}</div>
+    <div class="cal-legenda"><span><i style="background:#e0242f"></i>Hoje</span><span><i style="background:var(--amarelo)"></i>Vencimento</span><span><i style="background:var(--ok-bg);box-shadow:inset 0 0 0 1px var(--ok)"></i>Pago</span></div>`;
+  $("cal-ant").onclick = () => { calMes = somaMes(calMes, -1); desenharCalendario(dadosFiltrados()); };
+  $("cal-prox").onclick = () => { calMes = somaMes(calMes, 1); desenharCalendario(dadosFiltrados()); };
+}
+
+// ---------- categorias ----------
+function somarCategorias(lancs) {
+  const mapa = {};
+  for (const l of lancs) {
+    const c = categoria(l.descricao);
+    (mapa[c.id] ||= { ...c, valor: 0 }).valor += Number(l.valor);
+  }
+  const ordem = [...CATEGORIAS, OUTROS].map((c) => c.id);
+  return Object.values(mapa).filter((c) => c.valor > 0.005).map((c) => ({ ...c, valor: r2(c.valor) })).sort((a, b) => ordem.indexOf(a.id) - ordem.indexOf(b.id));
+}
+
+function desenharCategorias(d) {
+  const ids = new Set(d.faturas.filter((f) => f.mes_ref === d.ref).map((f) => f.id));
+  const cats = somarCategorias(d.lancamentos.filter((l) => ids.has(l.fatura_id)));
+  $("cat-sub").textContent = d.ref ? `Faturas de ${rotuloMes(d.ref, true)}` : "";
+  if (!cats.length) { $("categorias").innerHTML = `<p class="vazio">Sem lançamentos.</p>`; return; }
+  const total = cats.reduce((s, c) => s + c.valor, 0);
+  const R = 56, C = 2 * Math.PI * R;
+  let off = 0;
+  const arcos = cats.map((c) => {
+    const len = (c.valor / total) * C;
+    const gap = cats.length > 1 ? Math.min(3, len / 3) : 0;
+    const a = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${c.cor}" stroke-width="18" stroke-dasharray="${Math.max(0, len - gap)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"><title>${c.nome}: ${fmt(c.valor)}</title></circle>`;
+    off += len;
+    return a;
   }).join("");
-  $("faturas").querySelectorAll("[data-apagar]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      if (!confirm("Remover esta fatura e seus lançamentos?")) return;
-      const { error } = await sb.from("faturas").delete().eq("id", b.dataset.apagar);
-      if (error) aviso("Erro: " + error.message); else { aviso("Fatura removida."); carregar(); }
-    })
-  );
+  $("categorias").innerHTML = `<div class="rosca-wrap">
+    <svg class="rosca" viewBox="0 0 140 140" role="img" aria-label="Gastos por categoria">${arcos}
+      <text x="70" y="66" text-anchor="middle" font-size="11" fill="#6c6873">Total</text>
+      <text x="70" y="84" text-anchor="middle" font-size="15" font-weight="800" fill="#1f1d24">${fmtCurto(total)}</text></svg>
+    <div class="cat-lista">${cats.map((c) => `<div class="cat-item"><i style="background:${c.cor}"></i><span class="nome">${c.nome}</span><b>${Math.round((c.valor / total) * 100)}%</b></div>`).join("")}</div></div>`;
 }
 
-// ---------- importação ----------
+function desenharProximas(d) {
+  const abertas = d.faturas.filter((f) => statusFatura(f) !== "paga").sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+  const prevs = eventosCalendario(d).filter((e) => e.previsto).sort((a, b) => a.data.localeCompare(b.data));
+  const itens = [
+    ...abertas.map((f) => ({ c: f.cartao, data: f.vencimento, valor: Number(f.total), st: statusFatura(f) })),
+    ...prevs.map((e) => ({ c: e.cartao, data: e.data, valor: e.valor, st: null })),
+  ].slice(0, 4);
+  $("proximas").innerHTML = itens.length ? itens.map((i) => {
+    const dias = Math.round((new Date(i.data + "T12:00") - new Date(hojeISO() + "T12:00")) / 864e5);
+    const quando = dias === 0 ? "vence hoje" : dias > 0 ? `em ${dias} dia${dias > 1 ? "s" : ""}` : `há ${-dias} dia${dias < -1 ? "s" : ""}`;
+    return `<div class="item">${logo(i.c, "g")}<div class="i-txt"><div class="i-tit">${CARTOES[i.c].nome}</div><div class="i-sub">${dataBR(i.data)} · ${quando}</div></div><div><div class="i-val">${fmt(i.valor)}</div><div style="text-align:right;margin-top:3px">${i.st ? pill(i.st) : '<span class="tag">previsto</span>'}</div></div></div>`;
+  }).join("") : `<p class="vazio">Nada a vencer.</p>`;
+}
+
+function desenharPagamentos(d) {
+  const total = d.faturas.length;
+  const pagas = d.faturas.filter((f) => f.pago_em).sort((a, b) => b.pago_em.localeCompare(a.pago_em));
+  const pct = total ? Math.round((pagas.length / total) * 100) : 0;
+  const R = 34, C = 2 * Math.PI * R;
+  $("pagamentos").innerHTML = `<div class="anel-wrap">
+      <svg class="anel" viewBox="0 0 86 86" role="img" aria-label="${pct}% das faturas pagas">
+        <circle cx="43" cy="43" r="${R}" fill="none" stroke="var(--cartao-2)" stroke-width="10"/>
+        <circle cx="43" cy="43" r="${R}" fill="none" stroke="var(--ok)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(pct / 100) * C} ${C}" transform="rotate(-90 43 43)"/>
+        <text x="43" y="49" text-anchor="middle" font-size="17" font-weight="800" fill="#1f1d24">${pct}%</text></svg>
+      <div><div class="i-tit">${pagas.length} de ${total} faturas pagas</div><div class="sub">Marque como paga em “Minhas faturas”.</div></div></div>
+    ${pagas.length ? pagas.slice(0, 3).map((f) => `<div class="item">${logo(f.cartao)}<div class="i-txt"><div class="i-tit">${CARTOES[f.cartao].nome} · ${rotuloMes(f.mes_ref)}</div><div class="i-sub">Pago em ${dataBR(f.pago_em)}</div></div><div class="i-val">${fmt(f.total)}</div></div>`).join("") : `<p class="sub" style="margin-top:12px">Nenhum pagamento registrado ainda.</p>`}`;
+}
+
+function anelMini(p, total, c) {
+  const R = 15, C = 2 * Math.PI * R, f = p / total;
+  return `<svg class="anel-mini" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="${R}" fill="none" stroke="#e6e1d6" stroke-width="4"/><circle cx="19" cy="19" r="${R}" fill="none" stroke="${cor(c)}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${f * C} ${C}" transform="rotate(-90 19 19)"/><text x="19" y="22.5" text-anchor="middle">${Math.round(f * 100)}%</text></svg>`;
+}
+const faltamTag = (p) => `<span class="faltam${p.faltam === 1 ? " ultima" : ""}">${p.faltam === 1 ? "última parcela" : `faltam ${p.faltam}`}</span>`;
+
+function desenharParcelasResumo(ativas) {
+  $("parcelas-resumo").innerHTML = ativas.length ? ativas.slice(0, 8).map((p) => `
+    <div class="parc-card"><div class="p-topo">${anelMini(p.parcela, p.total_parcelas, p.cartao)}<div style="min-width:0;flex:1"><div class="p-nome" title="${esc(p.descricao)}">${esc(p.descricao)}</div><div class="sub">${logo(p.cartao, "p")} parcela ${p.parcela}/${p.total_parcelas}</div></div></div>
+    <div class="p-meta"><span><b>${fmt(p.valor)}</b>/mês</span>${faltamTag(p)}</div></div>`).join("") : `<p class="vazio">Nenhum parcelamento em andamento.</p>`;
+}
+
+// ================= MINHAS FATURAS =================
+document.querySelectorAll("#abas-status button").forEach((b) =>
+  b.addEventListener("click", () => {
+    statusLista = b.dataset.status;
+    document.querySelectorAll("#abas-status button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    desenhar();
+  })
+);
+
+function desenharListaFaturas(d) {
+  const fs = [...d.faturas].filter((f) => statusLista === "todas" || statusFatura(f) === statusLista)
+    .sort((a, b) => b.vencimento.localeCompare(a.vencimento) || a.cartao.localeCompare(b.cartao));
+  if (!fs.length) { $("lista-faturas").innerHTML = `<p class="vazio">Nenhuma fatura ${statusLista === "todas" ? "importada" : "nesta situação"}.</p>`; return; }
+  $("lista-faturas").innerHTML = `<div class="fatura-linha cab-lista"><span>Fatura</span><span>Categoria</span><span>Valor</span><span>Vencimento</span><span>Pagamento</span><span>Status</span><span></span></div>` +
+    fs.map((f) => `<div class="fatura-linha">
+      <div class="fl-nome">${logo(f.cartao, "g")}<div><b>${nomeFatura(f)}</b><small>${esc(f.arquivo || "")}</small></div></div>
+      <div><span class="fl-rot">Categoria</span><span class="tag">Cartão de crédito</span></div>
+      <div><span class="fl-rot">Valor</span><span class="fl-val">${fmt(f.total)}</span></div>
+      <div><span class="fl-rot">Vencimento</span>${dataBR(f.vencimento)}</div>
+      <div><span class="fl-rot">Pagamento</span>${dataBR(f.pago_em)}</div>
+      <div>${pill(statusFatura(f))}</div>
+      <div class="acoes-linha">
+        <button class="icone-btn" data-ver="${f.id}" title="Visualizar" aria-label="Visualizar">${ICONE.ver}</button>
+        <button class="icone-btn" data-editar="${f.id}" title="Editar" aria-label="Editar">${ICONE.editar}</button>
+        <button class="icone-btn perigo" data-excluir="${f.id}" title="Excluir" aria-label="Excluir">${ICONE.excluir}</button>
+      </div></div>`).join("");
+  $("lista-faturas").querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => verFatura(b.dataset.ver)));
+  $("lista-faturas").querySelectorAll("[data-editar]").forEach((b) => (b.onclick = () => editarFatura(b.dataset.editar)));
+  $("lista-faturas").querySelectorAll("[data-excluir]").forEach((b) => (b.onclick = () => excluirFatura(b.dataset.excluir)));
+}
+
+function verFatura(id) {
+  const f = estado.faturas.find((x) => x.id === id);
+  const ls = estado.lancamentos.filter((l) => l.fatura_id === id).sort((a, b) => (a.data_compra || "").localeCompare(b.data_compra || ""));
+  const confere = Math.abs(Number(f.total) - Number(f.soma_lancamentos)) < 0.05;
+  $("ver-conteudo").innerHTML = `<div class="fl-nome" style="margin-bottom:14px">${logo(f.cartao, "g")}<div><h2>${nomeFatura(f)}</h2><div class="sub">Vence ${dataBR(f.vencimento)} · ${fmt(f.total)} · ${pill(statusFatura(f))}</div></div></div>
+    <p class="sub ${confere ? "ok" : "alerta"}">${confere ? "✓ Os lançamentos conferem com o total da fatura" : "⚠ Soma dos lançamentos: " + fmt(f.soma_lancamentos)}</p>
+    <div class="tabela-rolagem"><table><thead><tr><th>Data</th><th>Compra</th><th>Categoria</th><th>Parcela</th><th class="num">Valor</th></tr></thead><tbody>
+    ${ls.map((l) => { const c = categoria(l.descricao); return `<tr><td>${(l.data_compra || "").split("-").reverse().join("/")}</td><td class="desc">${esc(l.descricao)}</td><td><span class="tag cat"><i style="background:${c.cor}"></i>${c.nome}</span></td><td>${l.parcela ? l.parcela + "/" + l.total_parcelas : "—"}</td><td class="num">${fmt(l.valor)}</td></tr>`; }).join("")}
+    </tbody></table></div>`;
+  $("dlg-ver").showModal();
+}
+
+let editando = null;
+function editarFatura(id) {
+  editando = estado.faturas.find((x) => x.id === id);
+  $("editar-titulo").textContent = nomeFatura(editando);
+  $("ed-total").value = Number(editando.total).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+  $("ed-venc").value = editando.vencimento;
+  $("ed-pago").value = editando.pago_em || "";
+  $("dlg-editar").showModal();
+}
+$("ed-pagar-hoje").addEventListener("click", () => { $("ed-pago").value = hojeISO(); });
+$("form-editar").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const txt = $("ed-total").value.trim();
+  const total = Number(/,/.test(txt) ? txt.replace(/\./g, "").replace(",", ".") : txt);
+  if (!isFinite(total)) return aviso("Valor inválido.");
+  const venc = $("ed-venc").value;
+  const { error } = await sb.from("faturas").update({ total, vencimento: venc, mes_ref: venc.slice(0, 7), pago_em: $("ed-pago").value || null }).eq("id", editando.id);
+  if (error) return aviso("Erro: " + error.message);
+  $("dlg-editar").close();
+  aviso("Fatura atualizada.");
+  carregar();
+});
+
+async function excluirFatura(id) {
+  const f = estado.faturas.find((x) => x.id === id);
+  if (!confirm(`Excluir a ${nomeFatura(f)} e todos os lançamentos dela?`)) return;
+  const { error } = await sb.from("faturas").delete().eq("id", id);
+  if (error) aviso("Erro: " + error.message); else { aviso("Fatura excluída."); carregar(); }
+}
+document.querySelectorAll("[data-fechar]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+// ================= DESPESAS =================
+$("desp-mes").addEventListener("change", (e) => { despMes = e.target.value; desenhar(); });
+$("desp-busca").addEventListener("input", (e) => { despBusca = e.target.value.toLowerCase(); desenhar(); });
+
+function desenharDespesas(d) {
+  const meses = [...new Set(d.faturas.map((f) => f.mes_ref))].sort().reverse();
+  if (!meses.includes(despMes)) despMes = d.ref;
+  $("desp-mes").innerHTML = meses.map((m) => `<option value="${m}"${m === despMes ? " selected" : ""}>Faturas de ${MESES_LONGOS[+m.slice(5) - 1]}/${m.slice(0, 4)}</option>`).join("");
+  const fats = d.faturas.filter((f) => f.mes_ref === despMes);
+  const ids = new Map(fats.map((f) => [f.id, f]));
+  const todos = d.lancamentos.filter((l) => ids.has(l.fatura_id)).map((l) => ({ ...l, cat: categoria(l.descricao), cartao: ids.get(l.fatura_id).cartao }));
+  const cats = somarCategorias(todos);
+  if (despCat && !cats.some((c) => c.id === despCat)) despCat = null;
+  $("desp-cats").innerHTML = `<button data-cat="" aria-pressed="${!despCat}">Todas</button>` + cats.map((c) => `<button data-cat="${c.id}" aria-pressed="${despCat === c.id}"><i style="background:${c.cor}"></i>${c.nome} · ${fmt(c.valor)}</button>`).join("");
+  $("desp-cats").querySelectorAll("button").forEach((b) => (b.onclick = () => { despCat = b.dataset.cat || null; desenhar(); }));
+  const ls = todos.filter((l) => (!despCat || l.cat.id === despCat) && (!despBusca || l.descricao.toLowerCase().includes(despBusca)))
+    .sort((a, b) => (b.data_compra || "").localeCompare(a.data_compra || ""));
+  const soma = ls.reduce((s, l) => s + Number(l.valor), 0);
+  $("desp-sub").textContent = `${ls.length} lançamento${ls.length === 1 ? "" : "s"} · ${fmt(soma)}`;
+  $("lista-despesas").innerHTML = ls.length ? `<div class="tabela-rolagem"><table><thead><tr><th>Data</th><th>Compra</th><th>Categoria</th><th>Cartão</th><th>Parcela</th><th class="num">Valor</th></tr></thead><tbody>${ls.map((l) => `
+    <tr><td>${(l.data_compra || "").split("-").reverse().join("/")}</td><td class="desc">${esc(l.descricao)}</td><td><span class="tag cat"><i style="background:${l.cat.cor}"></i>${l.cat.nome}</span></td><td>${logo(l.cartao, "p")}</td><td>${l.parcela ? l.parcela + "/" + l.total_parcelas : "—"}</td><td class="num"><b>${fmt(l.valor)}</b></td></tr>`).join("")}</tbody></table></div>` : `<p class="vazio">Nenhuma despesa encontrada.</p>`;
+
+  const at = d.parcelasAtivas;
+  $("parcelas").innerHTML = at.length ? `<div class="tabela-rolagem"><table><thead><tr><th>Compra</th><th>Parcela</th><th>Situação</th><th class="num">Valor/mês</th><th class="num">Falta pagar</th><th>Última</th></tr></thead><tbody>${at.map((p) => `
+    <tr><td class="desc"><span class="celula-logo">${logo(p.cartao, "p")} ${esc(p.descricao)}</span></td>
+    <td>${p.parcela}/${p.total_parcelas}<div class="barra-prog"><i style="width:${(p.parcela / p.total_parcelas) * 100}%;background:${cor(p.cartao)}"></i></div></td>
+    <td>${faltamTag(p)}</td><td class="num">${fmt(p.valor)}</td><td class="num"><b>${fmt(p.restante)}</b></td><td>${rotuloMes(p.ultima_parcela)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="vazio">Nenhum parcelamento em andamento.</p>`;
+}
+
+// ================= RELATÓRIOS =================
+function desenharRelatorios(d) {
+  const reais = d.meses.filter((m) => Object.values(m.cartoes).some((c) => c.tipo === "real"));
+  const media = reais.length ? reais.reduce((s, m) => s + m.total, 0) / reais.length : 0;
+  const futuros = d.meses.filter((m) => d.ref && m.mes > d.ref);
+  const maior = futuros.reduce((a, m) => (!a || m.total > a.total ? m : a), null);
+  const compr = futuros.reduce((s, m) => s + m.total, 0);
+  $("rel-kpis").innerHTML =
+    kpi("Média das faturas fechadas", fmt(media), `${reais.length} mês(es) importado(s)`, ICONE.doc, "ic-neutro") +
+    kpi("Maior mês já previsto", maior ? fmt(maior.total) : "—", maior ? rotuloMes(maior.mes, true) : "sem parcelas futuras", ICONE.alerta, "ic-pend") +
+    kpi("Total comprometido", fmt(compr), futuros.length ? `até ${rotuloMes(futuros[futuros.length - 1].mes, true)}` : "", ICONE.carteira, "", "destaque");
+  const cs = d.cs;
+  $("tabela-meses").innerHTML = d.meses.length ? `<div class="tabela-rolagem"><table><thead><tr><th>Mês</th>${cs.map((c) => `<th class="num">${CARTOES[c].nome}</th>`).join("")}<th class="num">Total</th><th>Situação</th></tr></thead><tbody>${d.meses.map((m) => {
+    const real = Object.values(m.cartoes).some((c) => c.tipo === "real");
+    return `<tr><td><b>${MESES_LONGOS[+m.mes.slice(5) - 1]}/${m.mes.slice(0, 4)}</b></td>${cs.map((c) => `<td class="num">${m.cartoes[c] ? fmt(m.cartoes[c].valor) : "—"}</td>`).join("")}<td class="num"><b>${fmt(m.total)}</b></td><td><span class="tag">${real ? "fatura fechada" : "previsto"}</span></td></tr>`;
+  }).join("")}</tbody></table></div>` : `<p class="vazio">Importe uma fatura para ver o relatório.</p>`;
+}
+
+// ================= CARTÕES =================
+function desenharCartoes() {
+  $("lista-cartoes").innerHTML = Object.keys(CARTOES).map((c) => {
+    const fs = estado.faturas.filter((f) => f.cartao === c);
+    const ids = new Set(fs.map((f) => f.id));
+    const { meses, parcelasAtivas } = projetar(fs, estado.lancamentos.filter((l) => ids.has(l.fatura_id)));
+    const ult = [...fs].sort((a, b) => a.mes_ref.localeCompare(b.mes_ref)).pop();
+    const futuros = meses.filter((m) => ult && m.mes > ult.mes_ref);
+    return `<article class="cartao">
+      <div class="cc-plastico ${c}"><div class="cc-topo"><span class="cc-chip"></span><img src="img/${c}.png" alt="${CARTOES[c].nome}"></div>
+        <div><div class="cc-rot">${ult ? `Fatura de ${rotuloMes(ult.mes_ref, true)} · vence ${dataBR(ult.vencimento)}` : "Nenhuma fatura importada"}</div><div class="cc-val">${ult ? fmt(ult.total) : "—"}</div></div></div>
+      <div class="cc-dados">
+        <div class="cc-dado"><div class="r">Próximo mês</div><div class="v">${fmt(futuros[0]?.total || 0)}</div></div>
+        <div class="cc-dado"><div class="r">Já comprometido</div><div class="v">${fmt(futuros.reduce((s, m) => s + m.total, 0))}</div></div>
+        <div class="cc-dado"><div class="r">Parcelamentos ativos</div><div class="v">${parcelasAtivas.length}</div></div>
+        <div class="cc-dado"><div class="r">Situação</div><div class="v" style="font-size:14px;margin-top:4px">${ult ? pill(statusFatura(ult)) : "—"}</div></div>
+      </div>
+      <div class="linha-botoes"><button class="btn escuro" data-so="${c}">Ver só ${CARTOES[c].nome} no dashboard</button></div>
+    </article>`;
+  }).join("");
+  $("lista-cartoes").querySelectorAll("[data-so]").forEach((b) => (b.onclick = () => { definirFiltro(b.dataset.so); location.hash = "dashboard"; }));
+}
+
+// ================= IMPORTAÇÃO =================
 let pendentes = [];
 $("arquivo").addEventListener("change", async (e) => {
   const arquivos = [...e.target.files];
@@ -263,11 +626,11 @@ $("arquivo").addEventListener("change", async (e) => {
       const confere = r.total != null && Math.abs(r.total - r.soma_lancamentos) < 0.05;
       const parc = r.lancamentos.filter((l) => l.parcela && l.parcela < l.total_parcelas);
       const existe = estado.faturas.some((f) => f.cartao === r.cartao && f.mes_ref === r.mes_ref);
-      html.push(`<div class="previa-item"><div>${selo(r.cartao, "grande")} <b>${CARTOES[r.cartao].nome}</b> · vence ${r.vencimento.split("-").reverse().join("/")} · ${esc(arq.name)}</div>
-        <div class="sub">Total da fatura ${r.total != null ? fmt(r.total) : "?"} · ${r.lancamentos.length} lançamentos somando ${fmt(r.soma_lancamentos)} ·
-        <span class="${confere ? "ok" : "alerta"}">${confere ? "✓ confere" : "⚠ não bate com o total — confira"}</span></div>
-        <div class="sub">${parc.length} compras parceladas continuam nos próximos meses${existe ? ' · <b class="alerta">vai substituir a fatura já importada deste mês</b>' : ""}</div>
-        <details><summary class="sub">Ver lançamentos</summary><div class="lista"><table><tbody>${r.lancamentos.map((l) => `<tr><td>${l.data_compra.split("-").reverse().join("/")}</td><td class="desc">${esc(l.descricao)}</td><td>${l.parcela ? l.parcela + "/" + l.total_parcelas : ""}</td><td class="num">${fmt(l.valor)}</td></tr>`).join("")}</tbody></table></div></details></div>`);
+      html.push(`<div class="previa-item"><div class="fl-nome">${logo(r.cartao, "g")}<div><b>${CARTOES[r.cartao].nome} · vence ${dataBR(r.vencimento)}</b><small>${esc(arq.name)}</small></div></div>
+        <p class="sub" style="margin-top:10px">Total da fatura <b>${r.total != null ? fmt(r.total) : "?"}</b> · ${r.lancamentos.length} lançamentos somando ${fmt(r.soma_lancamentos)} ·
+        <span class="${confere ? "ok" : "alerta"}">${confere ? "✓ confere" : "⚠ não bate com o total — confira"}</span></p>
+        <p class="sub">${parc.length} compras parceladas continuam nos próximos meses${existe ? ' · <b class="alerta">vai substituir a fatura já importada deste mês</b>' : ""}</p>
+        <details><summary class="sub" style="cursor:pointer">Ver lançamentos</summary><div class="lista"><table><tbody>${r.lancamentos.map((l) => `<tr><td>${l.data_compra.split("-").reverse().join("/")}</td><td class="desc">${esc(l.descricao)}</td><td>${l.parcela ? l.parcela + "/" + l.total_parcelas : ""}</td><td class="num">${fmt(l.valor)}</td></tr>`).join("")}</tbody></table></div></details></div>`);
     } catch (err) {
       html.push(`<div class="previa-item"><b>${esc(arq.name)}</b><div class="erro">${esc(err.message || err)}</div></div>`);
     }
@@ -284,10 +647,12 @@ $("confirmar-import").addEventListener("click", async () => {
   btn.disabled = true;
   try {
     for (const r of pendentes) {
+      const antiga = estado.faturas.find((f) => f.cartao === r.cartao && f.mes_ref === r.mes_ref);
       await sb.from("faturas").delete().eq("cartao", r.cartao).eq("mes_ref", r.mes_ref);
       const { data: f, error } = await sb.from("faturas").insert({
         cartao: r.cartao, vencimento: r.vencimento, mes_ref: r.mes_ref, total: r.total,
         soma_lancamentos: r.soma_lancamentos, banco_proxima: r.banco_proxima, banco_demais: r.banco_demais, arquivo: r.arquivo,
+        pago_em: antiga?.pago_em || null, // mantém o pagamento se a fatura for reimportada
       }).select().single();
       if (error) throw error;
       const { error: e2 } = await sb.from("lancamentos").insert(r.lancamentos.map((l) => ({ ...l, fatura_id: f.id })));
