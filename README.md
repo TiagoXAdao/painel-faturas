@@ -37,4 +37,4 @@ O filtro Todos / Bradesco / Itaú vale para todas as telas.
 
 ## Banco de dados (Supabase)
 
-Tabelas `faturas` e `lancamentos` no projeto Supabase, com Row Level Security: cada usuário logado só enxerga as próprias faturas. A chave em `js/config.js` é a chave pública (publishable) — pode ficar no código.
+Tabelas `faturas`, `lancamentos` e `membros` no projeto Supabase, com Row Level Security: as faturas são compartilhadas só entre os e-mails autorizados em `membros` (menu da conta → Pessoas com acesso). Contas não autorizadas não veem nada. A chave em `js/config.js` é a chave pública (publishable) — pode ficar no código.

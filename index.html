@@ -37,7 +37,7 @@
     </nav>
 
     <div class="topo-dir" id="topo-dir" hidden>
-      <label class="btn amarelo" for="arquivo" title="Importar faturas em PDF">
+      <label class="btn amarelo" for="arquivo" id="importar" title="Importar faturas em PDF" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
         <span class="some-mobile">Importar faturas</span>
       </label>
@@ -46,6 +46,7 @@
       <div class="menu-conta" id="menu-conta" hidden>
         <div class="mc-nome" id="mc-nome"></div>
         <div class="mc-email" id="mc-email"></div>
+        <button id="acesso-pessoas" hidden>Pessoas com acesso</button>
         <button id="mudar-nome">Alterar meu nome</button>
         <button id="sair">Sair</button>
       </div>
@@ -70,6 +71,14 @@
       <button class="link" type="button" id="alternar-login">Ainda não tem conta? <b>Criar conta</b></button>
       <p id="msg-login" class="msg" role="status"></p>
     </form>
+  </section>
+
+  <!-- ======= CONTA SEM ACESSO ======= -->
+  <section id="tela-pendente" class="cartao pendente" hidden>
+    <span class="k-icone ic-pend"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+    <h2>Sua conta ainda não tem acesso</h2>
+    <p class="sub">Você entrou como <b id="pendente-email"></b>. As faturas deste painel são compartilhadas só com pessoas autorizadas. Peça para quem já tem acesso liberar o seu e-mail em <b>Pessoas com acesso</b> e depois entre de novo.</p>
+    <button class="btn escuro" id="pendente-sair">Sair</button>
   </section>
 
   <!-- ======= APP ======= -->
@@ -187,6 +196,18 @@
       <button class="btn escuro" id="confirmar-import">Salvar</button>
       <button class="btn claro" id="cancelar-import">Cancelar</button>
     </div>
+  </dialog>
+
+  <!-- Pessoas com acesso -->
+  <dialog id="dlg-membros">
+    <h2>Pessoas com acesso</h2>
+    <p class="sub">Quem está nesta lista vê e importa todas as faturas do painel. A pessoa cria a conta com o mesmo e-mail que você liberar aqui.</p>
+    <div id="lista-membros" style="margin-top:10px"></div>
+    <form id="form-membro" class="linha-membro">
+      <input type="email" id="novo-membro" placeholder="e-mail da pessoa" required aria-label="E-mail da pessoa">
+      <button class="btn escuro" type="submit">Dar acesso</button>
+    </form>
+    <div class="linha-botoes"><button class="btn claro" data-fechar>Fechar</button></div>
   </dialog>
 
   <!-- Ver fatura -->

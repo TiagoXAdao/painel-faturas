@@ -377,3 +377,11 @@ dialog label { display: block; font-size: 13px; font-weight: 600; color: var(--t
 .ok { color: var(--ok); } .alerta { color: var(--pend); } .erro { color: var(--venc); }
 
 .aviso { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--escuro); color: #fff; padding: 12px 18px; border-radius: 999px; font-size: 14px; font-weight: 600; z-index: 60; max-width: calc(100vw - 32px); box-shadow: var(--sombra-hover); }
+
+/* ============ Acesso ============ */
+.pendente { max-width: 520px; margin: 50px auto; text-align: center; padding: 34px; display: grid; justify-items: center; gap: 12px; }
+.pendente .k-icone { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; }
+.pendente .k-icone svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.avatar.mini { width: 34px; height: 34px; font-size: 14px; display: grid; place-items: center; box-shadow: none; cursor: default; flex: none; }
+.linha-membro { display: flex; gap: 8px; margin-top: 14px; }
+.linha-membro input { margin: 0; flex: 1; }

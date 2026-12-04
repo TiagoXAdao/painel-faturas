@@ -67,14 +67,23 @@ function mostrar(sessao) {
   usuario = sessao?.user || null;
   const logado = !!usuario;
   $("tela-login").hidden = logado;
-  $("app").hidden = !logado;
-  $("menu").hidden = !logado;
-  $("topo-dir").hidden = !logado; // botão de importar só aparece logado
-  if (logado) {
-    atualizarSaudacao();
-    if (!carregado) { carregado = true; sb.rpc("assumir_faturas_iniciais").then(carregar); }
-    rotear();
-  } else carregado = false;
+  $("topo-dir").hidden = !logado;
+  if (!logado) {
+    carregado = false;
+    $("app").hidden = $("menu").hidden = $("tela-pendente").hidden = true;
+    return;
+  }
+  atualizarSaudacao();
+  if (carregado) { rotear(); return; }
+  carregado = true;
+  // Só contas autorizadas (tabela "membros") veem e importam as faturas compartilhadas.
+  sb.rpc("eh_membro").then(({ data: membro }) => {
+    $("app").hidden = $("menu").hidden = $("importar").hidden = !membro;
+    $("acesso-pessoas").hidden = !membro;
+    $("tela-pendente").hidden = !!membro;
+    $("pendente-email").textContent = usuario?.email || "";
+    if (membro) { rotear(); carregar(); }
+  });
 }
 
 function nomeUsuario() {
@@ -138,6 +147,31 @@ $("avatar").addEventListener("click", (e) => {
 });
 document.addEventListener("click", (e) => { if (!$("menu-conta").contains(e.target)) $("menu-conta").hidden = true; });
 $("sair").addEventListener("click", () => { $("menu-conta").hidden = true; sb.auth.signOut(); });
+// ---------- pessoas com acesso ----------
+async function listarMembros() {
+  const { data, error } = await sb.from("membros").select("email, created_at").order("created_at");
+  if (error) { $("lista-membros").innerHTML = `<p class="erro">${esc(error.message)}</p>`; return; }
+  const eu = (usuario?.email || "").toLowerCase();
+  $("lista-membros").innerHTML = data.map((m) => `<div class="item"><span class="avatar mini">${esc(m.email[0].toUpperCase())}</span><div class="i-txt"><div class="i-tit">${esc(m.email)}${m.email === eu ? ' <span class="tag">você</span>' : ""}</div><div class="i-sub">desde ${new Date(m.created_at).toLocaleDateString("pt-BR")}</div></div>${m.email === eu ? "" : `<button class="icone-btn perigo" data-remover="${esc(m.email)}" title="Remover acesso" aria-label="Remover acesso">${ICONE.excluir}</button>`}</div>`).join("");
+  $("lista-membros").querySelectorAll("[data-remover]").forEach((b) => (b.onclick = async () => {
+    if (!confirm(`Remover o acesso de ${b.dataset.remover}?`)) return;
+    const { error } = await sb.from("membros").delete().eq("email", b.dataset.remover);
+    if (error) aviso("Erro: " + error.message); else listarMembros();
+  }));
+}
+$("acesso-pessoas").addEventListener("click", () => { $("menu-conta").hidden = true; listarMembros(); $("dlg-membros").showModal(); });
+$("form-membro").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("novo-membro").value.trim().toLowerCase();
+  if (!email) return;
+  const { error } = await sb.from("membros").insert({ email });
+  if (error) return aviso(/duplicate/i.test(error.message) ? "Esse e-mail já tem acesso." : "Erro: " + error.message);
+  $("novo-membro").value = "";
+  aviso("Acesso liberado para " + email);
+  listarMembros();
+});
+$("pendente-sair").addEventListener("click", () => sb.auth.signOut());
+
 $("mudar-nome").addEventListener("click", async () => {
   $("menu-conta").hidden = true;
   const nome = prompt("Como você quer ser chamado?", nomeUsuario());

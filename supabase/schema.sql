@@ -67,3 +67,36 @@ end $$;
 
 -- Data de pagamento da fatura (vazia = em aberto)
 alter table public.faturas add column if not exists pago_em date;
+
+-- ===== Compartilhamento: só contas autorizadas (tabela membros) veem e importam tudo =====
+create table if not exists public.membros (
+  email text primary key check (email = lower(email)),
+  adicionado_por uuid references auth.users(id) on delete set null default auth.uid(),
+  created_at timestamptz not null default now()
+);
+alter table public.membros enable row level security;
+
+create or replace function public.eh_membro()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false
+     and exists (select 1 from public.membros m where m.email = lower(auth.jwt() ->> 'email'));
+$$;
+revoke execute on function public.eh_membro() from public, anon;
+grant execute on function public.eh_membro() to authenticated;
+
+create policy "membros veem a lista" on public.membros for select to authenticated using ((select public.eh_membro()));
+create policy "membros adicionam" on public.membros for insert to authenticated with check ((select public.eh_membro()));
+create policy "membros removem" on public.membros for delete to authenticated using ((select public.eh_membro()));
+grant select, insert, delete on public.membros to authenticated;
+
+drop policy if exists "faturas do dono" on public.faturas;
+drop policy if exists "lancamentos do dono" on public.lancamentos;
+create policy "faturas dos membros" on public.faturas for all to authenticated
+  using ((select public.eh_membro())) with check ((select public.eh_membro()));
+create policy "lancamentos dos membros" on public.lancamentos for all to authenticated
+  using ((select public.eh_membro())) with check ((select public.eh_membro()));
+
+alter table public.faturas drop constraint if exists faturas_user_id_cartao_mes_ref_key;
+alter table public.faturas add constraint faturas_cartao_mes_ref_key unique (cartao, mes_ref);
+drop function if exists public.assumir_faturas_iniciais();
+-- Os e-mails autorizados são cadastrados pelo próprio painel (menu da conta → Pessoas com acesso).
