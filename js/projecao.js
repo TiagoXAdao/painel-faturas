@@ -31,7 +31,7 @@ export function projetar(faturas, lancamentos) {
   for (const cartao of Object.keys(CARTOES)) {
     const fs = faturas.filter((f) => f.cartao === cartao).sort((a, b) => a.mes_ref.localeCompare(b.mes_ref));
     if (!fs.length) continue;
-    for (const f of fs) garantir(f.mes_ref).cartoes[cartao] = { valor: Number(f.total), tipo: "real", fatura: f };
+    for (const f of fs) garantir(f.mes_ref).cartoes[cartao] = { valor: Number(f.total ?? f.soma_lancamentos), tipo: "real", fatura: f };
 
     const ultima = fs[fs.length - 1];
     for (const l of porFatura[ultima.id] || []) {
@@ -57,6 +57,9 @@ export function projetar(faturas, lancamentos) {
     }
   }
 
+  // Preenche meses sem nenhuma fatura entre o primeiro e o último (ex.: um mês não importado)
+  const chaves = Object.keys(meses).sort();
+  for (let m = chaves[0]; m && m < chaves[chaves.length - 1]; m = somaMes(m, 1)) garantir(m);
   const lista = Object.values(meses).sort((a, b) => a.mes.localeCompare(b.mes));
   for (const m of lista) m.total = r2(Object.values(m.cartoes).reduce((s, c) => s + c.valor, 0));
   // Terminando primeiro: menos parcelas faltando; empate -> parcela mais adiantada; depois maior valor.

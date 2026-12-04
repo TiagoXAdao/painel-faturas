@@ -12,5 +12,6 @@ export const CATEGORIAS = [
 export const OUTROS = { id: "outros", nome: "Outros", cor: "#9a968c" };
 
 export function categoria(desc) {
-  return CATEGORIAS.find((c) => c.re.test(desc)) || OUTROS;
+  const junto = desc.replace(/\s+/g, "");
+  return CATEGORIAS.find((c) => c.re.test(desc) || c.re.test(junto)) || OUTROS;
 }

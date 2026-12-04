@@ -100,3 +100,8 @@ alter table public.faturas drop constraint if exists faturas_user_id_cartao_mes_
 alter table public.faturas add constraint faturas_cartao_mes_ref_key unique (cartao, mes_ref);
 drop function if exists public.assumir_faturas_iniciais();
 -- Os e-mails autorizados são cadastrados pelo próprio painel (menu da conta → Pessoas com acesso).
+
+-- Pagamento da fatura anterior, lido da própria fatura ("Pagamentos efetuados" no Itaú,
+-- "PAGAMENTO RECEBIDO - OBRIGADO" no Bradesco). O painel usa isso para dar baixa na fatura do mês anterior.
+alter table public.faturas add column if not exists pagamento_anterior_em date;
+alter table public.faturas add column if not exists pagamento_anterior_valor numeric(12,2);

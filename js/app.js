@@ -220,7 +220,37 @@ async function carregar() {
   ]);
   if (f.error || l.error) { aviso("Erro ao carregar dados: " + (f.error || l.error).message); return; }
   estado = { faturas: f.data, lancamentos: l.data };
+  if (await conciliarPagamentos()) return carregar();
   desenhar();
+}
+
+// Cada fatura traz o pagamento da anterior ("Pagamentos efetuados" no Itaú,
+// "PAGAMENTO RECEBIDO - OBRIGADO" no Bradesco). Se o valor pago cobre a fatura
+// do mês anterior do mesmo cartão, ela é marcada como paga com a data do pagamento.
+async function conciliarPagamentos() {
+  let mudou = false;
+  for (const f of estado.faturas) {
+    if (!f.pagamento_anterior_em) continue;
+    const ant = estado.faturas.find((x) => x.cartao === f.cartao && x.mes_ref === somaMes(f.mes_ref, -1));
+    if (!ant || ant.pago_em || ant.total == null) continue;
+    if (Number(f.pagamento_anterior_valor) + 0.05 < Number(ant.total)) continue; // pagamento parcial: não dá baixa
+    const { error } = await sb.from("faturas").update({ pago_em: f.pagamento_anterior_em }).eq("id", ant.id).is("pago_em", null);
+    if (!error) mudou = true;
+  }
+  return mudou;
+}
+
+// PDFs que separam as letras ("MIDEA CO M BR IT"): reaproveita o nome já conhecido da mesma loja.
+function limparDescricoes(lancs) {
+  const conhecidas = new Map();
+  for (const l of estado.lancamentos) {
+    const k = l.descricao.replace(/\s+/g, "").toLowerCase();
+    if (!conhecidas.has(k) || l.descricao.split(" ").length < conhecidas.get(k).split(" ").length) conhecidas.set(k, l.descricao);
+  }
+  for (const l of lancs) {
+    const k = l.descricao.replace(/\s+/g, "").toLowerCase();
+    if (conhecidas.has(k)) l.descricao = conhecidas.get(k);
+  }
 }
 
 function dadosFiltrados() {
@@ -643,6 +673,19 @@ function desenharCartoes() {
 }
 
 // ================= IMPORTAÇÃO =================
+function linhaPagamentoAnterior(r) {
+  if (!r.pagamento_anterior_em) return `<p class="sub">Não encontrei pagamento da fatura anterior neste PDF.</p>`;
+  const mesAnt = somaMes(r.mes_ref, -1);
+  const ant = estado.faturas.find((f) => f.cartao === r.cartao && f.mes_ref === mesAnt);
+  const quanto = `${fmt(r.pagamento_anterior_valor)} em ${dataBR(r.pagamento_anterior_em)}`;
+  let fim;
+  if (!ant) fim = `a fatura de ${rotuloMes(mesAnt, true)} ainda não foi importada; quando for, já entra como paga`;
+  else if (ant.pago_em) fim = `a fatura de ${rotuloMes(mesAnt, true)} já estava marcada como paga`;
+  else if (ant.total != null && Number(r.pagamento_anterior_valor) + 0.05 < Number(ant.total)) fim = `<span class="alerta">pagamento menor que a fatura de ${rotuloMes(mesAnt, true)} (${fmt(ant.total)}) — ela continua em aberto</span>`;
+  else fim = `<b class="ok">a fatura de ${rotuloMes(mesAnt, true)} será marcada como paga</b>`;
+  return `<p class="sub">✓ Pagamento da fatura anterior: ${quanto} · ${fim}</p>`;
+}
+
 let pendentes = [];
 $("arquivo").addEventListener("change", async (e) => {
   const arquivos = [...e.target.files];
@@ -656,6 +699,7 @@ $("arquivo").addEventListener("change", async (e) => {
       const pdf = await pdfjs.getDocument({ data: new Uint8Array(await arq.arrayBuffer()) }).promise;
       const r = await lerFatura(pdf);
       r.arquivo = arq.name;
+      limparDescricoes(r.lancamentos);
       pendentes.push(r);
       const confere = r.total != null && Math.abs(r.total - r.soma_lancamentos) < 0.05;
       const parc = r.lancamentos.filter((l) => l.parcela && l.parcela < l.total_parcelas);
@@ -664,6 +708,7 @@ $("arquivo").addEventListener("change", async (e) => {
         <p class="sub" style="margin-top:10px">Total da fatura <b>${r.total != null ? fmt(r.total) : "?"}</b> · ${r.lancamentos.length} lançamentos somando ${fmt(r.soma_lancamentos)} ·
         <span class="${confere ? "ok" : "alerta"}">${confere ? "✓ confere" : "⚠ não bate com o total — confira"}</span></p>
         <p class="sub">${parc.length} compras parceladas continuam nos próximos meses${existe ? ' · <b class="alerta">vai substituir a fatura já importada deste mês</b>' : ""}</p>
+        ${linhaPagamentoAnterior(r)}
         <details><summary class="sub" style="cursor:pointer">Ver lançamentos</summary><div class="lista"><table><tbody>${r.lancamentos.map((l) => `<tr><td>${l.data_compra.split("-").reverse().join("/")}</td><td class="desc">${esc(l.descricao)}</td><td>${l.parcela ? l.parcela + "/" + l.total_parcelas : ""}</td><td class="num">${fmt(l.valor)}</td></tr>`).join("")}</tbody></table></div></details></div>`);
     } catch (err) {
       html.push(`<div class="previa-item"><b>${esc(arq.name)}</b><div class="erro">${esc(err.message || err)}</div></div>`);
@@ -687,6 +732,7 @@ $("confirmar-import").addEventListener("click", async () => {
         cartao: r.cartao, vencimento: r.vencimento, mes_ref: r.mes_ref, total: r.total,
         soma_lancamentos: r.soma_lancamentos, banco_proxima: r.banco_proxima, banco_demais: r.banco_demais, arquivo: r.arquivo,
         pago_em: antiga?.pago_em || null, // mantém o pagamento se a fatura for reimportada
+        pagamento_anterior_em: r.pagamento_anterior_em, pagamento_anterior_valor: r.pagamento_anterior_valor,
       }).select().single();
       if (error) throw error;
       const { error: e2 } = await sb.from("lancamentos").insert(r.lancamentos.map((l) => ({ ...l, fatura_id: f.id })));

@@ -17,13 +17,25 @@ async function paginaEmColunas(page) {
   const vp = page.getViewport({ scale: 1 });
   const W = Math.ceil(vp.width);
   const tc = await page.getTextContent();
-  const itens = tc.items
-    .filter((it) => it.str && it.str.trim())
-    .map((it) => ({ x: it.transform[4], y: it.transform[5], w: it.width || 0, s: it.str }));
+  const brutos = tc.items
+    .filter((it) => it.str && it.str.trim()) // itens só de espaço não entram (senão colam colunas vizinhas)
+    .map((it) => ({ x: it.transform[4], y: it.transform[5], w: it.width || 0, h: Math.abs(it.transform[3]) || it.height || 8, s: it.str }));
+  // Alguns PDFs quebram as palavras em pedaços ("MIDEA CO M BR IT", "219,4 4").
+  // Junta pedaços da mesma linha que estão encostados (sem espaço visual entre eles).
+  brutos.sort((a, b) => b.y - a.y || a.x - b.x);
+  const itens = [];
+  for (const it of brutos) {
+    const ant = itens[itens.length - 1];
+    const gap = ant ? it.x - (ant.x + ant.w) : Infinity;
+    if (ant && Math.abs(ant.y - it.y) < 1.5 && gap < Math.max(0.6, it.h * 0.15) && gap > -it.h) {
+      ant.s += it.s;
+      ant.w = it.x + it.w - ant.x;
+    } else itens.push({ ...it });
+  }
   // Colunas de lançamentos começam onde aparecem datas "dd/mm". Agrupa esses x.
   const freq = {};
   for (const it of itens)
-    if (/^\d{2}\/\d{2}(?![\d/])/.test(it.s.trim())) {
+    if (/^\d{2} ?\/ ?\d{2}(?![\d/])/.test(it.s.trim())) {
       const b = Math.round(it.x / 10) * 10;
       freq[b] = (freq[b] || 0) + 1;
     }
@@ -45,9 +57,22 @@ async function paginaEmColunas(page) {
       else linhas.push({ y: it.y, itens: [it] });
     }
     return linhas.map((l) =>
-      l.itens.sort((a, b) => a.x - b.x).map((i) => i.s.trim()).join(" ").replace(/\s+/g, " ")
+      normalizar(l.itens.sort((a, b) => a.x - b.x).map((i) => i.s.trim()).join(" "))
     );
   });
+}
+
+// Alguns PDFs do Itaú vêm com espaços soltos dentro de números e datas
+// ("219, 44", "219,4 4", "24/ 07", "2 026"). Junta esses pedaços.
+function normalizar(t) {
+  return t
+    .replace(/\s+/g, " ")
+    .replace(/(\d) ?([.,]) ?(\d)/g, "$1$2$3")
+    .replace(/,(\d) (\d)(?!\d)/g, ",$1$2")
+    .replace(/(?<![\d/])(\d{2}) ?\/ ?(\d{2})(?![\d])/g, "$1/$2")
+    .replace(/(\d{2}\/\d{2}\/)(\d) ?(\d) ?(\d) ?(\d)/g, "$1$2$3$4$5")
+    .replace(/(\d)(\d\d)? (\d{1,2}),(\d{2})(?=\s|$)/g, (m, a, b, c, d) => m) // mantém
+    .trim();
 }
 
 export async function extrairTexto(pdf) {
@@ -65,7 +90,10 @@ function detectarCartao(txt) {
   return null;
 }
 
-const IGNORAR = /pagamento recebido|pagamento via conta|pagamento efetuado|pagto|^total|saldo anterior/i;
+// Comparações de texto ignoram espaços (alguns PDFs separam as letras das palavras).
+const compacto = (t) => t.replace(/\s+/g, "");
+const RE_PAGAMENTO = /pagamentorecebido|pagamentoviaconta|pagamentoefetuado|pagamentosefetuados|pagto/i;
+const IGNORAR = /^total|saldoanterior/i;
 
 export function interpretar(linhas) {
   const texto = linhas.join("\n");
@@ -79,22 +107,29 @@ export function interpretar(linhas) {
   const tot =
     cartao === "bradesco"
       ? texto.match(/Total da fatura[\s\S]*?R\$\s?(\d{1,3}(?:\.\d{3})*,\d{2})/i)
-      : texto.match(/Total desta fatura\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+      : texto.match(/Total desta fatura\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i) || texto.match(/T\s*o\s*t\s*a\s*l\s*d\s*e\s*s\s*t\s*a\s*f\s*a\s*t\s*u\s*r\s*a\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i);
   const total = tot ? brl(tot[1]) : null;
   const pegar = (re) => { const m = texto.match(re); return m ? brl(m[1]) : null; };
   const banco_proxima = pegar(/Pr[oó]xima fatura\s*(?:R\$\s?)?(\d{1,3}(?:\.\d{3})*,\d{2})/i);
   const banco_demais = pegar(/Demais faturas\s*(?:R\$\s?)?(\d{1,3}(?:\.\d{3})*,\d{2})/i);
 
   const lancamentos = [];
+  const pagamentos = [];
   for (const linha of linhas) {
     // No Itaú, a seção "Compras parceladas - próximas faturas" são parcelas futuras: paramos ali.
-    if (cartao === "itau" && /Compras parceladas\s*-\s*pr[oó]ximas faturas/i.test(linha)) break;
-    if (cartao === "bradesco" && /^Parcelamento da fatura/i.test(linha) && lancamentos.length) break;
+    const c = compacto(linha);
+    if (cartao === "itau" && /Compraspareceladas-pr[oó]ximasfaturas|Comprasparceladas-pr[oó]ximasfaturas/i.test(c)) break;
+    if (cartao === "bradesco" && /^Parcelamentodafatura/i.test(c) && lancamentos.length) break;
     for (const m of linha.matchAll(RE_LANC)) {
       let desc = m[3].trim();
-      if (IGNORAR.test(desc)) continue;
       let valor = brl(m[4]);
       if (m[5]) valor = -Math.abs(valor);
+      // Pagamento da fatura anterior ("Pagamentos efetuados" no Itaú, "PAGAMENTO RECEBIDO - OBRIGADO" no Bradesco)
+      if (RE_PAGAMENTO.test(compacto(desc))) {
+        pagamentos.push({ dia: +m[1], mes: +m[2], valor: Math.abs(valor) });
+        continue;
+      }
+      if (IGNORAR.test(compacto(desc))) continue;
       // parcela: "(03/10)" no Bradesco ou " 03/10" no fim da descrição no Itaú
       let parcela = null, total_parcelas = null;
       const p = desc.match(/\(?\b(\d{2})\/(\d{2})\)?$/);
@@ -115,7 +150,21 @@ export function interpretar(linhas) {
   }
   if (!lancamentos.length) throw new Error("Não encontrei lançamentos nesta fatura.");
   const soma = Math.round(lancamentos.reduce((s, l) => s + l.valor, 0) * 100) / 100;
-  return { cartao, vencimento, mes_ref: vencimento.slice(0, 7), total, soma_lancamentos: soma, banco_proxima, banco_demais, lancamentos };
+
+  // Pagamento da fatura anterior: soma os pagamentos e usa a data do último.
+  // O ano vem do vencimento desta fatura (pagamento em mês maior que o do vencimento = ano anterior).
+  let pagamento_anterior_em = null, pagamento_anterior_valor = null;
+  if (pagamentos.length) {
+    const [va, vm] = vencimento.split("-").map(Number);
+    const datas = pagamentos.map((p) => {
+      const ano = p.mes > vm ? va - 1 : va;
+      return `${ano}-${String(p.mes).padStart(2, "0")}-${String(p.dia).padStart(2, "0")}`;
+    }).sort();
+    pagamento_anterior_em = datas[datas.length - 1];
+    pagamento_anterior_valor = Math.round(pagamentos.reduce((s, p) => s + p.valor, 0) * 100) / 100;
+  }
+  return { cartao, vencimento, mes_ref: vencimento.slice(0, 7), total, soma_lancamentos: soma, banco_proxima, banco_demais,
+    pagamento_anterior_em, pagamento_anterior_valor, lancamentos };
 }
 
 export async function lerFatura(pdf) {
