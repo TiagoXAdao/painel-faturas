@@ -113,6 +113,12 @@ export function interpretar(linhas) {
   const banco_proxima = pegar(/Pr[oó]xima fatura\s*(?:R\$\s?)?(\d{1,3}(?:\.\d{3})*,\d{2})/i);
   const banco_demais = pegar(/Demais faturas\s*(?:R\$\s?)?(\d{1,3}(?:\.\d{3})*,\d{2})/i);
 
+  // Previsão de fechamento da PRÓXIMA fatura. Ex.: Bradesco "A previsão de fechamento da sua próxima
+  // fatura é dia 25/12/2026"; Itaú "Previsão próx. Fechamento: 31/12/2026". Se a fatura traz isso,
+  // ela própria já está fechada e a próxima fica em aberto até essa data.
+  const fch = compacto(texto).match(/previs[aã]o\D{0,40}?fechamento\D{0,30}?(\d{2})\/(\d{2})\/(\d{4})/i);
+  const proximo_fechamento = fch ? `${fch[3]}-${fch[2]}-${fch[1]}` : null;
+
   const lancamentos = [];
   const pagamentos = [];
   for (const linha of linhas) {
@@ -164,7 +170,7 @@ export function interpretar(linhas) {
     pagamento_anterior_valor = Math.round(pagamentos.reduce((s, p) => s + p.valor, 0) * 100) / 100;
   }
   return { cartao, vencimento, mes_ref: vencimento.slice(0, 7), total, soma_lancamentos: soma, banco_proxima, banco_demais,
-    pagamento_anterior_em, pagamento_anterior_valor, lancamentos };
+    pagamento_anterior_em, pagamento_anterior_valor, proximo_fechamento, lancamentos };
 }
 
 export async function lerFatura(pdf) {

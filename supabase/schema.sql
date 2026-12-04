@@ -105,3 +105,6 @@ drop function if exists public.assumir_faturas_iniciais();
 -- "PAGAMENTO RECEBIDO - OBRIGADO" no Bradesco). O painel usa isso para dar baixa na fatura do mês anterior.
 alter table public.faturas add column if not exists pagamento_anterior_em date;
 alter table public.faturas add column if not exists pagamento_anterior_valor numeric(12,2);
+
+-- Previsão de fechamento da próxima fatura (lida do PDF). Define qual fatura está em aberto.
+alter table public.faturas add column if not exists proximo_fechamento date;

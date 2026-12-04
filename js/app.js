@@ -253,6 +253,28 @@ function limparDescricoes(lancs) {
   }
 }
 
+// ---------- fatura aberta x fechada ----------
+// Toda fatura importada já está FECHADA (o PDF só sai depois do fechamento) e traz a previsão de
+// fechamento da próxima. A fatura EM ABERTO de cada cartão é a seguinte à última importada,
+// enquanto a data de fechamento prevista não chegar; passou dela, a aberta é a do mês seguinte.
+function faturaEmAberto(cartao, faturas = estado.faturas) {
+  const fs = faturas.filter((f) => f.cartao === cartao).sort((a, b) => a.mes_ref.localeCompare(b.mes_ref));
+  const ult = fs[fs.length - 1];
+  if (!ult) return null;
+  let mes = somaMes(ult.mes_ref, 1), fecha = ult.proximo_fechamento || null;
+  while (fecha && fecha < hojeISO()) { // já fechou e ainda não foi importada
+    mes = somaMes(mes, 1);
+    const [a, m, d] = fecha.split("-").map(Number);
+    const prox = new Date(a, m, Math.min(d, new Date(a, m + 1, 0).getDate()));
+    fecha = `${prox.getFullYear()}-${String(prox.getMonth() + 1).padStart(2, "0")}-${String(prox.getDate()).padStart(2, "0")}`;
+  }
+  return { cartao, mes, fecha };
+}
+function mesEmAberto(cs, faturas = estado.faturas) {
+  const abertas = cs.map((c) => faturaEmAberto(c, faturas)).filter(Boolean);
+  return abertas.length ? abertas.map((a) => a.mes).sort()[0] : null;
+}
+
 function dadosFiltrados() {
   const cs = visiveis();
   const faturas = estado.faturas.filter((f) => cs.includes(f.cartao));
@@ -260,9 +282,12 @@ function dadosFiltrados() {
   const lancamentos = estado.lancamentos.filter((l) => ids.has(l.fatura_id));
   const proj = projetar(faturas, lancamentos);
   const reais = [...new Set(faturas.map((f) => f.mes_ref))].sort();
-  // mês de referência: o mês atual se tiver fatura; senão a fatura mais recente
-  const ref = reais.includes(mesAtual()) ? mesAtual() : reais[reais.length - 1] || null;
-  return { cs, faturas, lancamentos, ...proj, ref };
+  // mês de referência do painel: a fatura que está em aberto (a próxima depois das já fechadas)
+  const abertas = cs.map((c) => faturaEmAberto(c, faturas)).filter(Boolean);
+  const ref = mesEmAberto(cs, faturas) || reais[reais.length - 1] || null;
+  const refMes = proj.meses.find((m) => m.mes === ref) || { mes: ref, cartoes: {}, parcelas: [], total: 0 };
+  const futuros = proj.meses.filter((m) => ref && m.mes >= ref);
+  return { cs, faturas, lancamentos, ...proj, ref, refMes, abertas, futuros };
 }
 
 // ---------- teto de gastos (fica na conta do usuário) ----------
@@ -275,10 +300,10 @@ function lerValor(txt) {
 function desenharAlertaTeto() {
   const t = teto();
   const el = $("alerta-teto");
-  const todas = estado.faturas; // o teto vale para o total de todos os cartões
-  const meses = [...new Set(todas.map((f) => f.mes_ref))].sort();
-  const ref = meses.includes(mesAtual()) ? mesAtual() : meses[meses.length - 1];
-  const total = todas.filter((f) => f.mes_ref === ref).reduce((s, f) => s + Number(f.total ?? f.soma_lancamentos), 0);
+  // o teto vale para a fatura em aberto, somando todos os cartões
+  const cs = Object.keys(CARTOES);
+  const ref = mesEmAberto(cs);
+  const total = projetar(estado.faturas, estado.lancamentos).meses.find((m) => m.mes === ref)?.total || 0;
   if (!t || !ref) { el.hidden = true; return; }
   const acima = total > t;
   el.classList.toggle("ok", !acima);
@@ -339,15 +364,16 @@ function kpi(rot, val, det, icone, classeIcone, extra = "") {
 function desenharKpis(d) {
   const st = d.faturas.map(statusFatura);
   const n = (s) => st.filter((x) => x === s).length;
-  const doMes = d.faturas.filter((f) => f.mes_ref === d.ref);
-  const totalMes = doMes.reduce((s, f) => s + Number(f.total), 0);
+  const porCartao = d.cs.filter((c) => d.refMes.cartoes[c]).map((c) => `${CARTOES[c].nome} ${fmt(d.refMes.cartoes[c].valor)}`);
+  const fechas = d.abertas.filter((a) => a.mes === d.ref && a.fecha).map((a) => `${d.cs.length > 1 ? CARTOES[a.cartao].nome + " " : ""}fecha ${dataBR(a.fecha).slice(0, 5)}`);
   const valorPend = d.faturas.filter((f) => statusFatura(f) !== "paga").reduce((s, f) => s + Number(f.total), 0);
   $("kpis").innerHTML =
     kpi("Faturas cadastradas", d.faturas.length, `${new Set(d.faturas.map((f) => f.cartao)).size} cartão(ões)`, ICONE.doc, "ic-neutro") +
     kpi("Faturas pagas", n("paga"), n("paga") ? "em dia" : "marque em Minhas faturas", ICONE.check, "ic-ok") +
     kpi("Faturas pendentes", n("pendente"), n("pendente") ? `${fmt(valorPend)} em aberto` : "nada em aberto", ICONE.relogio, "ic-pend") +
     kpi("Faturas vencidas", n("vencida"), n("vencida") ? "atenção ao pagamento" : "nenhuma vencida", ICONE.alerta, "ic-venc") +
-    kpi(d.ref ? `Despesas de ${rotuloMes(d.ref, true)}` : "Despesas do mês", fmt(totalMes), doMes.map((f) => `${CARTOES[f.cartao].nome} ${fmt(f.total)}`).join(" · ") || "sem fatura", ICONE.carteira, "", "destaque");
+    kpi(d.ref ? `Fatura em aberto · ${rotuloMes(d.ref, true)}` : "Fatura em aberto", fmt(d.refMes.total),
+      [porCartao.join(" · ") || "nenhuma parcela lançada ainda", fechas.join(" · ")].filter(Boolean).join("<br>"), ICONE.carteira, "", "destaque");
 }
 
 function desenharLegenda(cs) {
@@ -433,7 +459,7 @@ function desenharGrafico(meses, box) {
 }
 
 function desenharResumo(d) {
-  const futuros = d.meses.filter((m) => d.ref && m.mes > d.ref);
+  const futuros = d.futuros;
   const prox = futuros[0];
   const comprometido = futuros.reduce((s, m) => s + m.total, 0);
   const porCartao = d.cs.map((c) => ({ c, v: futuros.reduce((s, m) => s + (m.cartoes[c]?.valor || 0), 0) }));
@@ -443,7 +469,7 @@ function desenharResumo(d) {
     <div class="resumo-rot">Resumo financeiro · já comprometido</div>
     <div class="resumo-val">${fmt(comprometido)}</div>
     <div class="resumo-linhas">
-      <div class="resumo-linha"><span>Próximo mês${prox ? ` (${rotuloMes(prox.mes)})` : ""}</span><b>${fmt(prox?.total || 0)}</b></div>
+      <div class="resumo-linha"><span>Fatura em aberto${prox ? ` (${rotuloMes(prox.mes)})` : ""}</span><b>${fmt(prox?.total || 0)}</b></div>
       <div class="resumo-linha"><span>Parcelamentos ativos</span><b>${d.parcelasAtivas.length}</b></div>
       <div class="resumo-linha"><span>Última parcela</span><b>${fim ? rotuloMes(fim, true) : "—"}</b></div>
     </div>
@@ -516,8 +542,10 @@ function somarCategorias(lancs) {
 
 function desenharCategorias(d) {
   const ids = new Set(d.faturas.filter((f) => f.mes_ref === d.ref).map((f) => f.id));
-  const cats = somarCategorias(d.lancamentos.filter((l) => ids.has(l.fatura_id)));
-  $("cat-sub").textContent = d.ref ? `Faturas de ${rotuloMes(d.ref, true)}` : "";
+  const reais = d.lancamentos.filter((l) => ids.has(l.fatura_id));
+  // fatura em aberto ainda não tem PDF: usa as parcelas que já caem nela
+  const cats = somarCategorias(reais.length ? reais : d.refMes.parcelas);
+  $("cat-sub").textContent = d.ref ? (reais.length ? `Faturas de ${rotuloMes(d.ref, true)}` : `Fatura em aberto de ${rotuloMes(d.ref, true)} · parcelas já lançadas`) : "";
   if (!cats.length) { $("categorias").innerHTML = `<p class="vazio">Sem lançamentos.</p>`; return; }
   const total = cats.reduce((s, c) => s + c.valor, 0);
   const R = 56, C = 2 * Math.PI * R;
@@ -611,7 +639,7 @@ function verFatura(id) {
   const f = estado.faturas.find((x) => x.id === id);
   const ls = estado.lancamentos.filter((l) => l.fatura_id === id).sort((a, b) => (a.data_compra || "").localeCompare(b.data_compra || ""));
   const confere = Math.abs(Number(f.total) - Number(f.soma_lancamentos)) < 0.05;
-  $("ver-conteudo").innerHTML = `<div class="fl-nome" style="margin-bottom:14px">${logo(f.cartao, "g")}<div><h2>${nomeFatura(f)}</h2><div class="sub">Vence ${dataBR(f.vencimento)} · ${fmt(f.total)} · ${pill(statusFatura(f))}</div></div></div>
+  $("ver-conteudo").innerHTML = `<div class="fl-nome" style="margin-bottom:14px">${logo(f.cartao, "g")}<div><h2>${nomeFatura(f)}</h2><div class="sub">Fatura fechada · vence ${dataBR(f.vencimento)} · ${fmt(f.total)} · ${pill(statusFatura(f))}</div></div></div>
     <p class="sub ${confere ? "ok" : "alerta"}">${confere ? "✓ Os lançamentos conferem com o total da fatura" : "⚠ Soma dos lançamentos: " + fmt(f.soma_lancamentos)}</p>
     <div class="tabela-rolagem"><table><thead><tr><th>Data</th><th>Compra</th><th>Categoria</th><th>Parcela</th><th class="num">Valor</th></tr></thead><tbody>
     ${ls.map((l) => { const c = categoria(l.descricao); return `<tr><td>${(l.data_compra || "").split("-").reverse().join("/")}</td><td class="desc">${esc(l.descricao)}</td><td><span class="tag cat"><i style="background:${c.cor}"></i>${c.nome}</span></td><td>${l.parcela ? l.parcela + "/" + l.total_parcelas : "—"}</td><td class="num">${fmt(l.valor)}</td></tr>`; }).join("")}
@@ -656,7 +684,7 @@ $("desp-busca").addEventListener("input", (e) => { despBusca = e.target.value.to
 
 function desenharDespesas(d) {
   const meses = [...new Set(d.faturas.map((f) => f.mes_ref))].sort().reverse();
-  if (!meses.includes(despMes)) despMes = d.ref;
+  if (!meses.includes(despMes)) despMes = meses[0];
   $("desp-mes").innerHTML = meses.map((m) => `<option value="${m}"${m === despMes ? " selected" : ""}>Faturas de ${MESES_LONGOS[+m.slice(5) - 1]}/${m.slice(0, 4)}</option>`).join("");
   const fats = d.faturas.filter((f) => f.mes_ref === despMes);
   const ids = new Map(fats.map((f) => [f.id, f]));
@@ -683,7 +711,7 @@ function desenharDespesas(d) {
 function desenharRelatorios(d) {
   const reais = d.meses.filter((m) => Object.values(m.cartoes).some((c) => c.tipo === "real"));
   const media = reais.length ? reais.reduce((s, m) => s + m.total, 0) / reais.length : 0;
-  const futuros = d.meses.filter((m) => d.ref && m.mes > d.ref);
+  const futuros = d.futuros;
   const maior = futuros.reduce((a, m) => (!a || m.total > a.total ? m : a), null);
   const compr = futuros.reduce((s, m) => s + m.total, 0);
   $("rel-kpis").innerHTML =
@@ -704,12 +732,13 @@ function desenharCartoes() {
     const ids = new Set(fs.map((f) => f.id));
     const { meses, parcelasAtivas } = projetar(fs, estado.lancamentos.filter((l) => ids.has(l.fatura_id)));
     const ult = [...fs].sort((a, b) => a.mes_ref.localeCompare(b.mes_ref)).pop();
-    const futuros = meses.filter((m) => ult && m.mes > ult.mes_ref);
+    const ab = faturaEmAberto(c);
+    const futuros = meses.filter((m) => ab && m.mes >= ab.mes);
     return `<article class="cartao">
       <div class="cc-plastico ${c}"><div class="cc-topo"><span class="cc-chip"></span><img src="img/${c}.png" alt="${CARTOES[c].nome}"></div>
-        <div><div class="cc-rot">${ult ? `Fatura de ${rotuloMes(ult.mes_ref, true)} · vence ${dataBR(ult.vencimento)}` : "Nenhuma fatura importada"}</div><div class="cc-val">${ult ? fmt(ult.total) : "—"}</div></div></div>
+        <div><div class="cc-rot">${ult ? `Última fechada: ${rotuloMes(ult.mes_ref, true)} · vence ${dataBR(ult.vencimento)}` : "Nenhuma fatura importada"}</div><div class="cc-val">${ult ? fmt(ult.total) : "—"}</div></div></div>
       <div class="cc-dados">
-        <div class="cc-dado"><div class="r">Próximo mês</div><div class="v">${fmt(futuros[0]?.total || 0)}</div></div>
+        <div class="cc-dado"><div class="r">Fatura em aberto${ab ? ` · ${rotuloMes(ab.mes)}` : ""}</div><div class="v">${fmt(futuros.find((m) => m.mes === ab?.mes)?.total || 0)}</div>${ab?.fecha ? `<div class="r">fecha em ${dataBR(ab.fecha)}</div>` : ""}</div>
         <div class="cc-dado"><div class="r">Já comprometido</div><div class="v">${fmt(futuros.reduce((s, m) => s + m.total, 0))}</div></div>
         <div class="cc-dado"><div class="r">Parcelamentos ativos</div><div class="v">${parcelasAtivas.length}</div></div>
         <div class="cc-dado"><div class="r">Situação</div><div class="v" style="font-size:14px;margin-top:4px">${ult ? pill(statusFatura(ult)) : "—"}</div></div>
@@ -756,6 +785,7 @@ $("arquivo").addEventListener("change", async (e) => {
         <p class="sub" style="margin-top:10px">Total da fatura <b>${r.total != null ? fmt(r.total) : "?"}</b> · ${r.lancamentos.length} lançamentos somando ${fmt(r.soma_lancamentos)} ·
         <span class="${confere ? "ok" : "alerta"}">${confere ? "✓ confere" : "⚠ não bate com o total — confira"}</span></p>
         <p class="sub">${parc.length} compras parceladas continuam nos próximos meses${existe ? ' · <b class="alerta">vai substituir a fatura já importada deste mês</b>' : ""}</p>
+        <p class="sub">${r.proximo_fechamento ? `<b>Fatura fechada</b> · a próxima fica em aberto até <b>${dataBR(r.proximo_fechamento)}</b> e passa a ser a do painel` : "Não encontrei a previsão de fechamento da próxima fatura neste PDF."}</p>
         ${linhaPagamentoAnterior(r)}
         <details><summary class="sub" style="cursor:pointer">Ver lançamentos</summary><div class="lista"><table><tbody>${r.lancamentos.map((l) => `<tr><td>${l.data_compra.split("-").reverse().join("/")}</td><td class="desc">${esc(l.descricao)}</td><td>${l.parcela ? l.parcela + "/" + l.total_parcelas : ""}</td><td class="num">${fmt(l.valor)}</td></tr>`).join("")}</tbody></table></div></details></div>`);
     } catch (err) {
@@ -781,6 +811,7 @@ $("confirmar-import").addEventListener("click", async () => {
         soma_lancamentos: r.soma_lancamentos, banco_proxima: r.banco_proxima, banco_demais: r.banco_demais, arquivo: r.arquivo,
         pago_em: antiga?.pago_em || null, // mantém o pagamento se a fatura for reimportada
         pagamento_anterior_em: r.pagamento_anterior_em, pagamento_anterior_valor: r.pagamento_anterior_valor,
+        proximo_fechamento: r.proximo_fechamento,
       }).select().single();
       if (error) throw error;
       const { error: e2 } = await sb.from("lancamentos").insert(r.lancamentos.map((l) => ({ ...l, fatura_id: f.id })));
