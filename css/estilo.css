@@ -451,3 +451,26 @@ dialog label { display: block; font-size: 13px; font-weight: 600; color: var(--t
 .pb-lista li { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; font-size: 14px; }
 .pb-lista li > span:first-child { flex: 1; min-width: 160px; }
 .link-btn { border: 0; background: none; font: inherit; font-size: 12px; color: var(--tinta-2); text-decoration: underline; cursor: pointer; padding: 0; }
+
+/* ============ Financeiro ============ */
+.cabecalho-sec { margin-bottom: 14px; }
+.view[data-view="financeiro"] > .cartao, .view[data-view="financeiro"] > .kpis { margin-bottom: 18px; }
+.fin-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.fin-grade th, .fin-grade td { padding: 6px 4px; }
+.fin-grade td.num { font-variant-numeric: tabular-nums; font-size: 13px; padding-left: 10px; }
+.fin-grade .fin-nome { min-width: 150px; position: sticky; left: 0; background: var(--cartao); z-index: 1; }
+.fin-grade input { font: inherit; font-size: 13px; color: var(--tinta); border: 1px solid transparent; background: transparent; border-radius: 10px; padding: 8px 6px; width: 76px; text-align: right; box-sizing: border-box; font-variant-numeric: tabular-nums; }
+.fin-grade input[data-cat] { width: 100%; text-align: left; font-weight: 600; padding-left: 10px; }
+.fin-grade input:hover { background: var(--cartao-2); }
+.fin-grade input:focus { outline: 2px solid var(--amarelo); background: #fff; }
+.fin-grade tfoot td { border-top: 2px solid var(--linha); border-bottom: 0; }
+tr.total td { border-top: 2px solid var(--linha); }
+.legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.fin-grade { table-layout: auto; }
+.fin-grade th, .fin-grade td { padding: 6px 1px; }
+.fin-grade th.num { padding-right: 6px; font-size: 11px; }
+.fin-grade input { width: 66px; padding: 8px 5px; font-size: 12.5px; }
+.fin-grade .fin-nome { min-width: 130px; max-width: 150px; }
+.fin-grade td.num { padding: 6px 8px 6px 6px; font-size: 12.5px; white-space: nowrap; }
+.fin-grade td:last-child { width: 44px; }
+.fin-grade input { width: 68px; padding: 8px 4px; font-size: 12px; }

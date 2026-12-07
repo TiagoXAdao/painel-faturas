@@ -132,3 +132,21 @@ grant select, insert, update, delete on public.simulacoes, public.investimentos,
 
 -- Contas a pensar: compra desistida (mostra "quanto você economizou")
 alter table public.simulacoes add column if not exists desistiu_em timestamptz;
+
+-- Financeiro (orçamento mensal): SOMENTE o e-mail do dono. A trava é a policy; a aba do painel só esconde o menu.
+create or replace function public.eh_dono_financeiro()
+returns boolean language sql stable security definer set search_path = ''
+as $$ select coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false
+         and lower(auth.jwt() ->> 'email') = 'tiagoaraujox@hotmail.com'; $$;
+revoke execute on function public.eh_dono_financeiro() from public, anon;
+grant execute on function public.eh_dono_financeiro() to authenticated;
+create table public.financeiro_itens (
+  id uuid primary key default gen_random_uuid(),
+  tipo text not null check (tipo in ('entrada','despesa')),
+  categoria text not null default '', ordem int not null default 0, ano int not null default 2027,
+  valores jsonb not null default '[0,0,0,0,0,0,0,0,0,0,0,0]'::jsonb check (jsonb_typeof(valores) = 'array' and jsonb_array_length(valores) = 12),
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+alter table public.financeiro_itens enable row level security;
+create policy "financeiro so do dono" on public.financeiro_itens for all to authenticated
+  using ((select public.eh_dono_financeiro())) with check ((select public.eh_dono_financeiro()));
+grant select, insert, update, delete on public.financeiro_itens to authenticated;

@@ -77,7 +77,9 @@ function mostrar(sessao) {
   if (carregado) { rotear(); return; }
   carregado = true;
   // Só contas autorizadas (tabela "membros") veem e importam as faturas compartilhadas.
-  sb.rpc("eh_membro").then(({ data: membro }) => {
+  Promise.all([sb.rpc("eh_membro"), sb.rpc("eh_dono_financeiro")]).then(([{ data: membro }, { data: dono }]) => {
+    donoFin = !!membro && !!dono;
+    $("menu-financeiro").hidden = !donoFin;
     $("app").hidden = $("menu").hidden = $("importar").hidden = !membro;
     $("acesso-pessoas").hidden = !membro;
     $("tela-pendente").hidden = !!membro;
@@ -183,9 +185,11 @@ $("mudar-nome").addEventListener("click", async () => {
 });
 
 // ---------- navegação ----------
-const VIEWS = ["dashboard", "faturas", "despesas", "relatorios", "cartoes", "contas", "investimentos"];
+const VIEWS = ["dashboard", "faturas", "despesas", "relatorios", "cartoes", "contas", "investimentos", "financeiro"];
+let donoFin = false; // aba Financeiro: só a conta do dono (a trava de verdade está no banco, via RLS)
 function rotear() {
-  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "dashboard";
+  const pedida = location.hash.slice(1);
+  const v = VIEWS.includes(pedida) && (pedida !== "financeiro" || donoFin) ? pedida : "dashboard";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== v));
   document.querySelectorAll("#menu a").forEach((a) => (a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("tooltip").hidden = true;
@@ -229,6 +233,10 @@ async function carregar() {
   if (!c.error) config = Object.fromEntries(c.data.map((r) => [r.chave, r.valor]));
   if (!si.error) simulacoes = si.data;
   if (!inv.error) investimentos = inv.data;
+  if (donoFin) {
+    const fin = await sb.from("financeiro_itens").select("*").eq("ano", ANO_FIN).order("ordem");
+    if (!fin.error) financeiro = fin.data;
+  }
   if (await conciliarPagamentos()) return carregar();
   desenhar();
 }
@@ -355,6 +363,7 @@ function desenhar() {
   if (v === "cartoes") desenharCartoes();
   if (v === "contas") desenharContas();
   if (v === "investimentos") desenharInvestimentos();
+  if (v === "financeiro" && donoFin) desenharFinanceiro();
 }
 
 // ================= DASHBOARD =================
@@ -991,6 +1000,110 @@ $("form-inv").addEventListener("submit", async (e) => {
   e.target.reset();
   desenharInvestimentosForcado();
 });
+
+// ================= FINANCEIRO (orçamento mensal; só o dono vê) =================
+const ANO_FIN = 2027;
+const MESES_FIN = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+let financeiro = [];
+const somaV = (v) => v.reduce((t, x) => t + Number(x || 0), 0);
+function totaisFin() {
+  const mes = (tipo) => MESES_FIN.map((_, i) => financeiro.filter((r) => r.tipo === tipo).reduce((t, r) => t + Number(r.valores[i] || 0), 0));
+  const ent = mes("entrada"), des = mes("despesa");
+  return { ent, des, sal: ent.map((e, i) => e - des[i]) };
+}
+function graficoFin(t) {
+  const W = 760, H = 270, m = { t: 14, r: 8, b: 28, l: 52 };
+  const max = Math.max(...t.ent, ...t.des, 1), passo = Math.pow(10, Math.floor(Math.log10(max))) / (max / Math.pow(10, Math.floor(Math.log10(max))) > 5 ? 1 : 2);
+  const topo = Math.ceil(max / passo) * passo;
+  const y = (v) => m.t + (1 - v / topo) * (H - m.t - m.b);
+  const larg = (W - m.l - m.r) / 12;
+  let g = "";
+  for (let v = 0; v <= topo + 1; v += passo) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--linha)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--tinta-3)">${fmtCurto(v)}</text>`;
+  t.ent.forEach((e, i) => {
+    const x0 = m.l + i * larg, bw = Math.min(16, larg * .32), cx = x0 + larg / 2;
+    const barra = (v, x, cor, rot) => v > 0 ? `<rect x="${x}" y="${y(v)}" width="${bw}" height="${y(0) - y(v)}" rx="4" fill="${cor}"><title>${MESES_FIN[i]} · ${rot}: ${fmt(v)}</title></rect>` : "";
+    g += barra(e, cx - bw - 1, "#257de0", "Entradas") + barra(t.des[i], cx + 1, "#f2a600", "Despesas");
+    g += `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--tinta-3)">${MESES_FIN[i]}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Entradas e despesas por mês" style="width:100%;height:auto;min-width:520px">${g}</svg>`;
+}
+function resumoFin() {
+  const t = totaisFin();
+  $("fin-kpis").innerHTML =
+    kpi("Entradas no ano", fmt(somaV(t.ent)), `média ${fmt(somaV(t.ent) / 12)} por mês`, ICONE.carteira, "ic-ok") +
+    kpi("Despesas no ano", fmt(somaV(t.des)), `média ${fmt(somaV(t.des) / 12)} por mês`, ICONE.carteira, "ic-venc") +
+    kpi("Saldo do ano", fmt(somaV(t.sal)), `${t.sal.filter((x) => x < 0).length ? t.sal.filter((x) => x < 0).length + " mês(es) no vermelho" : "nenhum mês no vermelho"}`, ICONE.check, "ic-pend", "destaque");
+  $("fin-legenda").innerHTML = `<span><i style="background:#257de0"></i>Entradas</span><span><i style="background:#f2a600"></i>Despesas</span>`;
+  $("fin-grafico").innerHTML = graficoFin(t);
+  const sal = (v) => `<td class="num" style="color:${v < 0 ? "var(--venc)" : "inherit"}"><b>${fmt(v)}</b></td>`;
+  $("fin-resumo").innerHTML = `<table><thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Despesas</th><th class="num">Saldo</th></tr></thead><tbody>${
+    t.ent.map((e, i) => `<tr><td>${MESES_FIN[i]}</td><td class="num">${fmt(e)}</td><td class="num">${fmt(t.des[i])}</td>${sal(t.sal[i])}</tr>`).join("")
+  }<tr class="total"><td><b>Total do ano</b></td><td class="num"><b>${fmt(somaV(t.ent))}</b></td><td class="num"><b>${fmt(somaV(t.des))}</b></td>${sal(somaV(t.sal))}</tr></tbody></table>`;
+  for (const tipo of ["entrada", "despesa"]) {
+    const tot = $("fin-" + tipo + "s").querySelector("tfoot");
+    if (!tot) continue;
+    const v = tipo === "entrada" ? t.ent : t.des;
+    tot.innerHTML = `<tr><td><b>Total</b></td>${v.map((x) => `<td class="num"><b>${fmtNum(x)}</b></td>`).join("")}<td class="num"><b>${fmtNum(somaV(v))}</b></td><td></td></tr>`;
+    $("fin-" + tipo + "s").querySelectorAll("[data-total-linha]").forEach((c) => {
+      const r = financeiro.find((x) => x.id === c.dataset.totalLinha); if (r) c.textContent = fmtNum(somaV(r.valores));
+    });
+  }
+}
+function gradeFin(tipo) {
+  const linhas = financeiro.filter((r) => r.tipo === tipo);
+  const corpo = linhas.map((r) => `<tr data-id="${r.id}"><td class="fin-nome"><input data-cat value="${esc(r.categoria)}" maxlength="60" aria-label="Nome"></td>${
+    r.valores.map((v, i) => `<td><input class="fin-v" data-mes="${i}" value="${fmtNum(v)}" inputmode="decimal" aria-label="${MESES_FIN[i]}"></td>`).join("")
+  }<td class="num" data-total-linha="${r.id}">${fmtNum(somaV(r.valores))}</td><td><button class="icone-btn" data-fin-del="${r.id}" title="Excluir linha">${ICONE.excluir}</button></td></tr>`).join("");
+  $("fin-" + tipo + "s").innerHTML = `<table class="fin-grade"><thead><tr><th>Categoria</th>${MESES_FIN.map((m) => `<th class="num">${m}</th>`).join("")}<th class="num">Total</th><th></th></tr></thead><tbody>${corpo}</tbody><tfoot></tfoot></table>`;
+}
+function ligarGradeFin(tipo) {
+  const box = $("fin-" + tipo + "s");
+  box.querySelectorAll("input").forEach((inp) => {
+    inp.addEventListener("focus", () => inp.select());
+    inp.addEventListener("change", () => salvarFin(inp));
+  });
+  box.querySelectorAll("[data-fin-del]").forEach((b) => b.addEventListener("click", () => excluirFin(b.dataset.finDel)));
+}
+function desenharFinanceiro(forcar = false) {
+  const foco = document.activeElement;
+  for (const tipo of ["entrada", "despesa"]) {
+    if (forcar || !$("fin-" + tipo + "s").contains(foco) || !$("fin-" + tipo + "s").firstChild) { gradeFin(tipo); ligarGradeFin(tipo); }
+  }
+  resumoFin();
+}
+async function salvarFin(inp) {
+  const tr = inp.closest("tr"), id = tr.dataset.id, r = financeiro.find((x) => x.id === id); if (!r) return;
+  let reg;
+  if (inp.hasAttribute("data-cat")) reg = { categoria: inp.value.trim() };
+  else {
+    const txt = inp.value.trim(), v = txt === "" ? 0 : lerValor(txt);
+    if (v === null || Number.isNaN(v) || v < 0) { aviso("Valor inválido."); inp.value = fmtNum(r.valores[+inp.dataset.mes]); return; }
+    const valores = r.valores.slice(); valores[+inp.dataset.mes] = Math.round(v * 100) / 100;
+    reg = { valores };
+  }
+  const { data, error } = await sb.from("financeiro_itens").update({ ...reg, updated_at: new Date().toISOString() }).eq("id", id).select().single();
+  if (error) { aviso("Erro ao salvar: " + error.message); return; }
+  Object.assign(r, data);
+  if (!inp.hasAttribute("data-cat")) inp.value = fmtNum(data.valores[+inp.dataset.mes]);
+  resumoFin();
+  aviso("Salvo.", 1200);
+}
+async function excluirFin(id) {
+  const r = financeiro.find((x) => x.id === id); if (!r) return;
+  if (!confirm(`Excluir a linha "${r.categoria || "sem nome"}" (${fmt(somaV(r.valores))} no ano)?`)) return;
+  const { error } = await sb.from("financeiro_itens").delete().eq("id", id);
+  if (error) return aviso("Erro: " + error.message);
+  financeiro = financeiro.filter((x) => x.id !== id);
+  document.activeElement?.blur(); desenharFinanceiro(true);
+}
+document.querySelectorAll("[data-fin-add]").forEach((b) => b.addEventListener("click", async () => {
+  const tipo = b.dataset.finAdd, ordem = Math.max(0, ...financeiro.filter((r) => r.tipo === tipo).map((r) => r.ordem)) + 1;
+  const { data, error } = await sb.from("financeiro_itens").insert({ tipo, categoria: tipo === "entrada" ? "Nova entrada" : "Nova despesa", ordem, ano: ANO_FIN, valores: Array(12).fill(0) }).select().single();
+  if (error) return aviso("Erro: " + error.message);
+  financeiro = [...financeiro, data];
+  desenharFinanceiro(true);
+  const inp = $("fin-" + tipo + "s").querySelector(`tr[data-id="${data.id}"] [data-cat]`); inp?.focus(); inp?.select();
+}));
 
 let redim;
 addEventListener("resize", () => { clearTimeout(redim); redim = setTimeout(() => estado.faturas.length && desenhar(), 150); });
