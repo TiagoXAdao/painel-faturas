@@ -1035,10 +1035,10 @@ function resumoFin() {
     kpi("Saldo do ano", fmt(somaV(t.sal)), `${t.sal.filter((x) => x < 0).length ? t.sal.filter((x) => x < 0).length + " mês(es) no vermelho" : "nenhum mês no vermelho"}`, ICONE.check, "ic-pend", "destaque");
   $("fin-legenda").innerHTML = `<span><i style="background:#257de0"></i>Entradas</span><span><i style="background:#f2a600"></i>Despesas</span>`;
   $("fin-grafico").innerHTML = graficoFin(t);
-  const sal = (v) => `<td class="num" style="color:${v < 0 ? "var(--venc)" : "inherit"}"><b>${fmt(v)}</b></td>`;
-  $("fin-resumo").innerHTML = `<table><thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Despesas</th><th class="num">Saldo</th></tr></thead><tbody>${
-    t.ent.map((e, i) => `<tr><td>${MESES_FIN[i]}</td><td class="num">${fmt(e)}</td><td class="num">${fmt(t.des[i])}</td>${sal(t.sal[i])}</tr>`).join("")
-  }<tr class="total"><td><b>Total do ano</b></td><td class="num"><b>${fmt(somaV(t.ent))}</b></td><td class="num"><b>${fmt(somaV(t.des))}</b></td>${sal(somaV(t.sal))}</tr></tbody></table>`;
+  const sal = (v) => `<td class="num" style="color:${v < 0 ? "var(--venc)" : "inherit"}"><b>${fmtNum(v)}</b></td>`;
+  $("fin-resumo").innerHTML = `<table class="fin-mini"><thead><tr><th>Mês</th><th class="num">Entr.</th><th class="num">Desp.</th><th class="num">Saldo</th></tr></thead><tbody>${
+    t.ent.map((e, i) => `<tr><td>${MESES_FIN[i]}</td><td class="num">${fmtNum(e)}</td><td class="num">${fmtNum(t.des[i])}</td>${sal(t.sal[i])}</tr>`).join("")
+  }<tr class="total"><td><b>Ano</b></td><td class="num"><b>${fmtNum(somaV(t.ent))}</b></td><td class="num"><b>${fmtNum(somaV(t.des))}</b></td>${sal(somaV(t.sal))}</tr></tbody></table>`;
   for (const tipo of ["entrada", "despesa"]) {
     const tot = $("fin-" + tipo + "s").querySelector("tfoot");
     if (!tot) continue;

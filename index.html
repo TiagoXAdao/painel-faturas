@@ -230,13 +230,17 @@
     <!-- FINANCEIRO (só o dono) -->
     <section class="view" data-view="financeiro" hidden>
       <div class="cabecalho-sec"><h2 class="tit">Orçamento mensal 2027</h2><p class="sub">Visível só para a sua conta. Clique em qualquer valor para editar; salva sozinho.</p></div>
-      <div class="kpis kpis-3" id="fin-kpis"></div>
-      <div class="cartao">
-        <h2 class="tit">Entradas x despesas por mês</h2>
-        <div class="legenda" id="fin-legenda"></div>
-        <div class="grafico" id="fin-grafico"></div>
+      <div class="fin-topo">
+        <div class="fin-esq">
+          <div class="kpis kpis-3" id="fin-kpis"></div>
+          <div class="cartao">
+            <h2 class="tit">Entradas x despesas por mês</h2>
+            <div class="legenda" id="fin-legenda"></div>
+            <div class="grafico" id="fin-grafico"></div>
+          </div>
+        </div>
+        <aside class="cartao fin-resumo-card"><h2 class="tit">Resumo anual</h2><p class="sub">valores em R$</p><div id="fin-resumo"></div></aside>
       </div>
-      <div class="cartao"><h2 class="tit">Resumo anual</h2><div class="tabela-rolagem" id="fin-resumo"></div></div>
       <div class="cartao"><div class="fin-cab"><h2 class="tit">Entradas</h2><button class="btn claro" type="button" data-fin-add="entrada">+ Adicionar linha</button></div><div class="tabela-rolagem" id="fin-entradas"></div></div>
       <div class="cartao"><div class="fin-cab"><h2 class="tit">Despesas</h2><button class="btn claro" type="button" data-fin-add="despesa">+ Adicionar linha</button></div><div class="tabela-rolagem" id="fin-despesas"></div></div>
     </section>
