@@ -53,11 +53,11 @@ svg { flex: none; }
 .marca { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 21px; text-decoration: none; letter-spacing: -.03em; }
 .marca-icone { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--escuro); color: var(--amarelo); }
 
-.menu { display: flex; gap: 4px; background: var(--cartao); padding: 5px; border-radius: 999px; box-shadow: var(--sombra); margin: 0 auto; overflow-x: auto; scrollbar-width: none; }
+.menu { display: flex; gap: 4px; background: var(--cartao); padding: 5px; border-radius: 999px; box-shadow: var(--sombra); margin: 0 auto; flex-wrap: wrap; justify-content: center; min-width: 0; }
 .menu::-webkit-scrollbar { display: none; }
 .menu a {
-  display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px;
-  text-decoration: none; font-weight: 600; font-size: 14px; color: var(--tinta-2); white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px;
+  text-decoration: none; font-weight: 600; font-size: 13px; color: var(--tinta-2); white-space: nowrap;
   transition: background .2s, color .2s;
 }
 .menu a svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -431,8 +431,13 @@ dialog label { display: block; font-size: 13px; font-weight: 600; color: var(--t
 @media (max-width: 720px) { .inv-linha { grid-template-columns: 1fr 1fr 36px; } .inv-linha input[data-campo="descricao"] { grid-column: 1 / -1; order: 3; } .sim header { flex-direction: column; } }
 .inv-total .chip-inv b { display: inline; font-size: 13px; letter-spacing: 0; margin-left: 4px; }
 /* menu com 7 itens: em telas médias passa para uma linha própria, sem cortar */
-@media (min-width: 721px) and (max-width: 1280px) {
+@media (min-width: 721px) and (max-width: 1380px) {
   .topo { flex-wrap: wrap; }
   .topo .menu:not([hidden]) + .topo-dir { margin-left: auto; }
   .menu:not([hidden]) { order: 3; flex: 1 0 100%; justify-content: center; margin: 0; }
 }
+
+/* menu sempre inteiro na tela, sem rolagem lateral */
+.menu a svg { width: 15px; height: 15px; }
+@media (max-width: 900px) { .menu a { padding: 8px 10px; font-size: 12.5px; gap: 5px; } }
+@media (max-width: 720px) { .menu { border-radius: 22px; } .menu a { padding: 7px 9px; font-size: 12px; } .menu a svg { display: none; } }
