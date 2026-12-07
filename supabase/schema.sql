@@ -108,3 +108,24 @@ alter table public.faturas add column if not exists pagamento_anterior_valor num
 
 -- Previsão de fechamento da próxima fatura (lida do PDF). Define qual fatura está em aberto.
 alter table public.faturas add column if not exists proximo_fechamento date;
+
+-- Contas a pensar (simulações), investimentos e configurações compartilhadas (teto de gastos).
+-- Todas liberadas para qualquer conta que esteja em public.membros.
+create table if not exists public.simulacoes (
+  id uuid primary key default gen_random_uuid(), user_id uuid default auth.uid(),
+  descricao text not null, valor numeric(12,2) not null check (valor > 0),
+  parcelas int not null default 1 check (parcelas between 1 and 120),
+  cartao text not null check (cartao in ('bradesco','itau')), created_at timestamptz not null default now());
+create table if not exists public.investimentos (
+  id uuid primary key default gen_random_uuid(), user_id uuid default auth.uid(),
+  tipo text not null, descricao text not null default '', valor numeric(14,2) not null default 0,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create table if not exists public.configuracoes (
+  chave text primary key, valor jsonb, atualizado_por uuid default auth.uid(), updated_at timestamptz not null default now());
+alter table public.simulacoes enable row level security;
+alter table public.investimentos enable row level security;
+alter table public.configuracoes enable row level security;
+create policy "simulacoes dos membros" on public.simulacoes for all to authenticated using ((select public.eh_membro())) with check ((select public.eh_membro()));
+create policy "investimentos dos membros" on public.investimentos for all to authenticated using ((select public.eh_membro())) with check ((select public.eh_membro()));
+create policy "configuracoes dos membros" on public.configuracoes for all to authenticated using ((select public.eh_membro())) with check ((select public.eh_membro()));
+grant select, insert, update, delete on public.simulacoes, public.investimentos, public.configuracoes to authenticated;

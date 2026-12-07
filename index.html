@@ -34,6 +34,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Relatórios</a>
       <a href="#cartoes" data-view="cartoes">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>Cartões</a>
+      <a href="#contas" data-view="contas">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Contas a pensar</a>
+      <a href="#investimentos" data-view="investimentos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Investimentos</a>
     </nav>
 
     <div class="topo-dir" id="topo-dir" hidden>
@@ -187,6 +191,38 @@
     <!-- CARTÕES -->
     <section class="view" data-view="cartoes" hidden>
       <div class="cartoes" id="lista-cartoes"></div>
+    </section>
+
+    <!-- CONTAS A PENSAR -->
+    <section class="view" data-view="contas" hidden>
+      <div class="cartao">
+        <h2 class="tit" id="sim-titulo">Nova compra para pensar</h2>
+        <p class="sub">Simulação: nada disso entra nas faturas. Serve só para ver quanto a compra comprometeria os próximos meses.</p>
+        <form id="form-sim" class="form-linha">
+          <label>Descrição <input id="sim-desc" required maxlength="80" placeholder="Ex.: Geladeira"></label>
+          <label>Valor total (R$) <input id="sim-valor" required inputmode="decimal" placeholder="3.000,00"></label>
+          <label>Parcelas <input id="sim-parc" type="number" min="1" max="120" value="1" required></label>
+          <label>Cartão <select id="sim-cartao"></select></label>
+          <div class="acoes-form"><button class="btn escuro" type="submit" id="sim-salvar">Salvar simulação</button><button class="btn claro" type="button" id="sim-cancelar" hidden>Cancelar edição</button></div>
+        </form>
+      </div>
+      <div id="lista-sim"></div>
+    </section>
+
+    <!-- INVESTIMENTOS -->
+    <section class="view" data-view="investimentos" hidden>
+      <div class="cartao">
+        <h2 class="tit">Meus investimentos</h2>
+        <div class="inv-total"><div><span class="sub">Total investido</span><b id="inv-total">R$ 0,00</b></div><div class="inv-tipos" id="inv-tipos"></div></div>
+        <form id="form-inv" class="form-linha">
+          <label>Tipo <select id="inv-tipo"></select></label>
+          <label>Descrição <input id="inv-desc" maxlength="80" placeholder="Ex.: Nubank 100% CDI"></label>
+          <label>Valor investido (R$) <input id="inv-valor" required inputmode="decimal" placeholder="1.000,00"></label>
+          <div class="acoes-form"><button class="btn escuro" type="submit">Adicionar</button></div>
+        </form>
+        <div class="tabela-rolagem"><div id="inv-lista" class="inv-lista"></div></div>
+        <p class="sub">Os campos são editáveis: altere o tipo, a descrição ou o valor direto na linha e o painel salva sozinho.</p>
+      </div>
     </section>
   </main>
 

@@ -183,13 +183,14 @@ $("mudar-nome").addEventListener("click", async () => {
 });
 
 // ---------- navegação ----------
-const VIEWS = ["dashboard", "faturas", "despesas", "relatorios", "cartoes"];
+const VIEWS = ["dashboard", "faturas", "despesas", "relatorios", "cartoes", "contas", "investimentos"];
 function rotear() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "dashboard";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== v));
   document.querySelectorAll("#menu a").forEach((a) => (a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("tooltip").hidden = true;
-  if (estado.faturas.length) desenhar();
+  document.querySelector('#menu a[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+  if (usuario) desenhar();
 }
 addEventListener("hashchange", () => { rotear(); scrollTo({ top: 0, behavior: "smooth" }); });
 
@@ -220,6 +221,14 @@ async function carregar() {
   ]);
   if (f.error || l.error) { aviso("Erro ao carregar dados: " + (f.error || l.error).message); return; }
   estado = { faturas: f.data, lancamentos: l.data };
+  const [c, si, inv] = await Promise.all([
+    sb.from("configuracoes").select("*"),
+    sb.from("simulacoes").select("*").order("created_at"),
+    sb.from("investimentos").select("*").order("created_at"),
+  ]);
+  if (!c.error) config = Object.fromEntries(c.data.map((r) => [r.chave, r.valor]));
+  if (!si.error) simulacoes = si.data;
+  if (!inv.error) investimentos = inv.data;
   if (await conciliarPagamentos()) return carregar();
   desenhar();
 }
@@ -291,7 +300,9 @@ function dadosFiltrados() {
 }
 
 // ---------- teto de gastos (fica na conta do usuário) ----------
-const teto = () => { const v = Number(usuario?.user_metadata?.teto_gastos); return v > 0 ? v : null; };
+// O teto fica na tabela compartilhada "configuracoes": vale igual para todas as pessoas com acesso.
+let config = {}, simulacoes = [], investimentos = [];
+const teto = () => { const v = Number(config.teto_gastos); return v > 0 ? v : null; };
 function lerValor(txt) {
   txt = (txt || "").replace(/[R$\s]/g, "");
   if (!txt) return null;
@@ -324,9 +335,9 @@ $("form-teto").addEventListener("submit", async (e) => {
   e.preventDefault();
   const v = lerValor($("teto-valor").value);
   if (v !== null && !(v > 0)) return aviso("Digite um valor válido, como 5.000,00.");
-  const { data, error } = await sb.auth.updateUser({ data: { teto_gastos: v } });
+  const { error } = await sb.from("configuracoes").upsert({ chave: "teto_gastos", valor: v, atualizado_por: usuario.id, updated_at: new Date().toISOString() });
   if (error) return aviso("Erro: " + error.message);
-  usuario = data.user;
+  config.teto_gastos = v;
   $("dlg-teto").close();
   aviso(v ? `Teto de gastos definido em ${fmt(v)}.` : "Alerta de teto desligado.");
   desenhar();
@@ -342,6 +353,8 @@ function desenhar() {
   if (v === "despesas") desenharDespesas(d);
   if (v === "relatorios") desenharRelatorios(d);
   if (v === "cartoes") desenharCartoes();
+  if (v === "contas") desenharContas();
+  if (v === "investimentos") desenharInvestimentos();
 }
 
 // ================= DASHBOARD =================
@@ -825,6 +838,146 @@ $("confirmar-import").addEventListener("click", async () => {
   } finally {
     btn.disabled = false;
   }
+});
+
+// ================= CONTAS A PENSAR (simulações, não alteram as faturas) =================
+const opcoesCartao = Object.entries(CARTOES).map(([c, x]) => `<option value="${c}">${x.nome}</option>`).join("");
+$("sim-cartao").innerHTML = opcoesCartao;
+let simEditando = null;
+const fmtNum = (v) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+
+// Parcelas da compra, a partir da fatura que está em aberto do cartão escolhido.
+function parcelasDaSimulacao(sim) {
+  const inicio = faturaEmAberto(sim.cartao)?.mes || mesAtual();
+  const n = Number(sim.parcelas), total = Number(sim.valor);
+  const base = Math.floor((total / n) * 100) / 100;
+  return Array.from({ length: n }, (_, i) => ({
+    mes: somaMes(inicio, i), n: i + 1,
+    valor: i === n - 1 ? Math.round((total - base * (n - 1)) * 100) / 100 : base,
+  }));
+}
+function tabelaSimulacao(itens) {
+  const previsto = Object.fromEntries(projetar(estado.faturas, estado.lancamentos).meses.map((m) => [m.mes, m.total]));
+  const somaPorMes = {};
+  for (const it of itens) for (const p of parcelasDaSimulacao(it)) somaPorMes[p.mes] = (somaPorMes[p.mes] || 0) + p.valor;
+  const meses = Object.keys(somaPorMes).sort();
+  const t = teto();
+  const linhas = meses.map((m) => {
+    const base = previsto[m] || 0, novo = base + somaPorMes[m], acima = t && novo > t;
+    return `<tr><td>${rotuloMes(m, true)}</td><td class="num">${fmt(base)}</td><td class="num">+ ${fmt(somaPorMes[m])}</td>
+      <td class="num"><b>${fmt(novo)}</b></td><td>${t ? (acima ? '<span class="status vencida">acima do teto</span>' : '<span class="status paga">dentro do teto</span>') : ""}</td></tr>`;
+  }).join("");
+  return `<div class="tabela-rolagem"><table><thead><tr><th>Mês</th><th class="num">Faturas já previstas</th><th class="num">Esta compra</th><th class="num">Total com a compra</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+}
+function desenharContas() {
+  const el = $("lista-sim");
+  if (!simulacoes.length) { el.innerHTML = `<div class="cartao vazio"><p class="sub">Nenhuma compra simulada ainda. Preencha o formulário acima para ver como ela pesaria nas próximas faturas.</p></div>`; return; }
+  const cards = simulacoes.map((s) => {
+    const ps = parcelasDaSimulacao(s), p1 = ps[0];
+    return `<article class="cartao sim">
+      <header><div class="sim-id">${logo(s.cartao, "g")}<div><b>${esc(s.descricao)}</b>
+        <div class="sub">${fmt(s.valor)} em ${s.parcelas}x de ${fmt(p1.valor)} · ${CARTOES[s.cartao].nome} · de ${rotuloMes(ps[0].mes, true)} a ${rotuloMes(ps[ps.length - 1].mes, true)}</div></div></div>
+        <div class="sim-acoes"><button class="icone-btn" data-sim-editar="${s.id}" title="Editar">${ICONE.editar}</button><button class="icone-btn" data-sim-excluir="${s.id}" title="Excluir">${ICONE.excluir}</button></div></header>
+      ${tabelaSimulacao([s])}
+    </article>`;
+  }).join("");
+  const junto = simulacoes.length > 1
+    ? `<article class="cartao sim"><header><div><b>Todas as simulações somadas</b><div class="sub">Se você fizesse todas as compras acima</div></div></header>${tabelaSimulacao(simulacoes)}</article>` : "";
+  el.innerHTML = junto + cards;
+  el.querySelectorAll("[data-sim-editar]").forEach((b) => b.addEventListener("click", () => editarSim(b.dataset.simEditar)));
+  el.querySelectorAll("[data-sim-excluir]").forEach((b) => b.addEventListener("click", () => excluirSim(b.dataset.simExcluir)));
+}
+function limparFormSim() {
+  simEditando = null;
+  $("form-sim").reset(); $("sim-parc").value = 1;
+  $("sim-titulo").textContent = "Nova compra para pensar";
+  $("sim-salvar").textContent = "Salvar simulação"; $("sim-cancelar").hidden = true;
+}
+function editarSim(id) {
+  const s = simulacoes.find((x) => x.id === id); if (!s) return;
+  simEditando = id;
+  $("sim-desc").value = s.descricao; $("sim-valor").value = fmtNum(s.valor); $("sim-parc").value = s.parcelas; $("sim-cartao").value = s.cartao;
+  $("sim-titulo").textContent = "Editar simulação"; $("sim-salvar").textContent = "Salvar alterações"; $("sim-cancelar").hidden = false;
+  scrollTo({ top: 0, behavior: "smooth" });
+}
+async function excluirSim(id) {
+  if (!confirm("Excluir esta simulação?")) return;
+  const { error } = await sb.from("simulacoes").delete().eq("id", id);
+  if (error) return aviso("Erro: " + error.message);
+  simulacoes = simulacoes.filter((x) => x.id !== id);
+  if (simEditando === id) limparFormSim();
+  desenhar();
+}
+$("sim-cancelar").addEventListener("click", limparFormSim);
+$("form-sim").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const valor = lerValor($("sim-valor").value), parcelas = parseInt($("sim-parc").value, 10);
+  if (!(valor > 0)) return aviso("Digite um valor válido, como 3.000,00.");
+  if (!(parcelas >= 1 && parcelas <= 120)) return aviso("Parcelas: entre 1 e 120.");
+  const reg = { descricao: $("sim-desc").value.trim(), valor, parcelas, cartao: $("sim-cartao").value };
+  const q = simEditando ? sb.from("simulacoes").update(reg).eq("id", simEditando) : sb.from("simulacoes").insert({ ...reg, user_id: usuario.id });
+  const { data, error } = await q.select().single();
+  if (error) return aviso("Erro ao salvar: " + error.message);
+  simulacoes = simEditando ? simulacoes.map((x) => (x.id === simEditando ? data : x)) : [...simulacoes, data];
+  limparFormSim();
+  aviso("Simulação salva. Ela não altera as faturas.");
+  desenhar();
+});
+
+// ================= INVESTIMENTOS =================
+const TIPOS_INV = ["Cofrinho", "CDB", "Tesouro Direto", "LCI / LCA", "Poupança", "Fundo de investimento", "Ações / FIIs", "Previdência", "Outro"];
+const opcoesTipo = (sel) => TIPOS_INV.concat(sel && !TIPOS_INV.includes(sel) ? [sel] : []).map((t) => `<option ${t === sel ? "selected" : ""}>${esc(t)}</option>`).join("");
+$("inv-tipo").innerHTML = opcoesTipo();
+function totaisInvestimento() {
+  $("inv-total").textContent = fmt(investimentos.reduce((s, i) => s + Number(i.valor), 0));
+  const por = {};
+  for (const i of investimentos) por[i.tipo] = (por[i.tipo] || 0) + Number(i.valor);
+  $("inv-tipos").innerHTML = Object.entries(por).sort((a, b) => b[1] - a[1]).map(([t, v]) => `<span class="chip-inv">${esc(t)} <b>${fmt(v)}</b></span>`).join("");
+}
+function desenharInvestimentos() {
+  totaisInvestimento();
+  const box = $("inv-lista");
+  if (box.contains(document.activeElement)) return; // não recria a lista enquanto a pessoa digita
+  if (!investimentos.length) { box.innerHTML = `<p class="sub">Nenhum investimento cadastrado ainda.</p>`; return; }
+  box.innerHTML = investimentos.map((i) => `<div class="inv-linha" data-id="${i.id}">
+    <select data-campo="tipo" aria-label="Tipo">${opcoesTipo(i.tipo)}</select>
+    <input data-campo="descricao" value="${esc(i.descricao)}" maxlength="80" placeholder="Descrição" aria-label="Descrição">
+    <input data-campo="valor" value="${fmtNum(i.valor)}" inputmode="decimal" aria-label="Valor investido">
+    <button class="icone-btn" data-inv-excluir="${i.id}" title="Excluir">${ICONE.excluir}</button></div>`).join("");
+  box.querySelectorAll("[data-campo]").forEach((c) => c.addEventListener("change", () => salvarInv(c)));
+  box.querySelectorAll("[data-inv-excluir]").forEach((b) => b.addEventListener("click", () => excluirInv(b.dataset.invExcluir)));
+}
+async function salvarInv(campo) {
+  const id = campo.closest(".inv-linha").dataset.id, nome = campo.dataset.campo;
+  let v = campo.value.trim();
+  if (nome === "valor") {
+    v = lerValor(v);
+    if (v === null || !(v >= 0)) { aviso("Valor inválido."); return desenharInvestimentosForcado(); }
+  }
+  const { data, error } = await sb.from("investimentos").update({ [nome]: v, updated_at: new Date().toISOString() }).eq("id", id).select().single();
+  if (error) return aviso("Erro ao salvar: " + error.message);
+  investimentos = investimentos.map((x) => (x.id === id ? data : x));
+  if (nome === "valor") campo.value = fmtNum(data.valor);
+  totaisInvestimento();
+  aviso("Salvo.", 1200);
+}
+function desenharInvestimentosForcado() { document.activeElement?.blur(); desenharInvestimentos(); }
+async function excluirInv(id) {
+  if (!confirm("Excluir este investimento?")) return;
+  const { error } = await sb.from("investimentos").delete().eq("id", id);
+  if (error) return aviso("Erro: " + error.message);
+  investimentos = investimentos.filter((x) => x.id !== id);
+  desenharInvestimentosForcado();
+}
+$("form-inv").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const valor = lerValor($("inv-valor").value);
+  if (valor === null || !(valor >= 0)) return aviso("Digite um valor válido, como 1.000,00.");
+  const { data, error } = await sb.from("investimentos").insert({ tipo: $("inv-tipo").value, descricao: $("inv-desc").value.trim(), valor, user_id: usuario.id }).select().single();
+  if (error) return aviso("Erro ao salvar: " + error.message);
+  investimentos = [...investimentos, data];
+  e.target.reset();
+  desenharInvestimentosForcado();
 });
 
 let redim;

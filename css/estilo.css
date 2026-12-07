@@ -405,3 +405,34 @@ dialog label { display: block; font-size: 13px; font-weight: 600; color: var(--t
 @media (max-width: 900px) { .alerta-teto { order: 3; margin-left: 0; } }
 .grafico .linha-teto { stroke: #d92d20; stroke-width: 1.5; stroke-dasharray: 6 4; }
 .grafico .rot-teto { fill: #d92d20; font-weight: 700; }
+
+/* ============ Contas a pensar e Investimentos ============ */
+.view > .cartao + .cartao, .view > .cartao + div, #lista-sim > .cartao { margin-top: 18px; }
+.tit { margin: 0 0 4px; font-size: 20px; letter-spacing: -.02em; }
+.form-linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; margin: 16px 0; }
+.form-linha label { font-size: 13px; font-weight: 600; color: var(--tinta-2); display: grid; gap: 6px; }
+.form-linha input, .form-linha select, .inv-linha input, .inv-linha select {
+  font: inherit; font-size: 14px; color: var(--tinta); padding: 11px 14px; border: 1px solid var(--linha); border-radius: 14px; background: var(--cartao-2); width: 100%; box-sizing: border-box; min-width: 0;
+}
+.form-linha input:focus, .form-linha select:focus, .inv-linha input:focus, .inv-linha select:focus { outline: 2px solid var(--amarelo); border-color: transparent; background: #fff; }
+.acoes-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.sim header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+.sim-id { display: flex; gap: 12px; align-items: center; }
+.sim-acoes { display: flex; gap: 6px; }
+.sim table td.num, .sim table th.num { text-align: right; white-space: nowrap; }
+.icone-btn { border: 0; background: var(--cartao-2); border-radius: 12px; width: 36px; height: 36px; display: grid; place-items: center; cursor: pointer; color: var(--tinta); flex: none; }
+.icone-btn:hover { background: var(--amarelo); }
+.icone-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.inv-total { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; margin: 12px 0 4px; }
+.inv-total b { display: block; font-size: 30px; letter-spacing: -.03em; }
+.inv-tipos { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-inv { background: var(--cartao-2); border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+.inv-linha { display: grid; grid-template-columns: 200px 1fr 190px 36px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linha); }
+@media (max-width: 720px) { .inv-linha { grid-template-columns: 1fr 1fr 36px; } .inv-linha input[data-campo="descricao"] { grid-column: 1 / -1; order: 3; } .sim header { flex-direction: column; } }
+.inv-total .chip-inv b { display: inline; font-size: 13px; letter-spacing: 0; margin-left: 4px; }
+/* menu com 7 itens: em telas médias passa para uma linha própria, sem cortar */
+@media (min-width: 721px) and (max-width: 1280px) {
+  .topo { flex-wrap: wrap; }
+  .topo .menu:not([hidden]) + .topo-dir { margin-left: auto; }
+  .menu:not([hidden]) { order: 3; flex: 1 0 100%; justify-content: center; margin: 0; }
+}
