@@ -129,3 +129,6 @@ create policy "simulacoes dos membros" on public.simulacoes for all to authentic
 create policy "investimentos dos membros" on public.investimentos for all to authenticated using ((select public.eh_membro())) with check ((select public.eh_membro()));
 create policy "configuracoes dos membros" on public.configuracoes for all to authenticated using ((select public.eh_membro())) with check ((select public.eh_membro()));
 grant select, insert, update, delete on public.simulacoes, public.investimentos, public.configuracoes to authenticated;
+
+-- Contas a pensar: compra desistida (mostra "quanto você economizou")
+alter table public.simulacoes add column if not exists desistiu_em timestamptz;
