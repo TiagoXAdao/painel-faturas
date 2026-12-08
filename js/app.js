@@ -142,6 +142,18 @@ $("form-login").addEventListener("submit", async (e) => {
   } else msg.textContent = "";
 });
 
+// tema claro/escuro (guardado neste navegador; o <head> já aplica antes de pintar a tela)
+const CHAVE_TEMA = "faturo-tema";
+function aplicarTema(t, guardar) {
+  t = t === "dark" ? "dark" : "light";
+  document.documentElement.dataset.tema = t;
+  const meta = document.getElementById("meta-tema"); if (meta) meta.content = t === "dark" ? "#0d0c10" : "#e9e3d6";
+  document.querySelectorAll("[data-opcao-tema]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.opcaoTema === t)));
+  if (guardar) { try { localStorage.setItem(CHAVE_TEMA, t); } catch { /* sem armazenamento: vale só nesta visita */ } }
+}
+document.querySelectorAll("[data-opcao-tema]").forEach((b) => b.addEventListener("click", () => aplicarTema(b.dataset.opcaoTema, true)));
+aplicarTema(document.documentElement.dataset.tema, false);
+
 // menu da conta
 $("avatar").addEventListener("click", (e) => {
   e.stopPropagation();
@@ -408,7 +420,7 @@ function desenharKpis(d) {
 function desenharLegenda(cs) {
   $("legenda").innerHTML =
     cs.map((c) => `<span>${logo(c, "p")}${CARTOES[c].nome}</span>`).join("") +
-    `<span><svg width="14" height="14" aria-hidden="true"><defs><pattern id="hach-leg" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#f0ece4"/><rect width="2" height="4" fill="#9a968c"/></pattern></defs><rect width="14" height="14" rx="4" fill="url(#hach-leg)"/></svg>Previsto</span>`;
+    `<span><svg width="14" height="14" aria-hidden="true"><defs><pattern id="hach-leg" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="var(--grade)"/><rect width="2" height="4" fill="var(--tinta-3)"/></pattern></defs><rect width="14" height="14" rx="4" fill="url(#hach-leg)"/></svg>Previsto</span>`;
 }
 
 function desenharGrafico(meses, box) {
@@ -588,8 +600,8 @@ function desenharCategorias(d) {
   }).join("");
   $("categorias").innerHTML = `<div class="rosca-wrap">
     <svg class="rosca" viewBox="0 0 140 140" role="img" aria-label="Gastos por categoria">${arcos}
-      <text x="70" y="66" text-anchor="middle" font-size="11" fill="#6c6873">Total</text>
-      <text x="70" y="84" text-anchor="middle" font-size="15" font-weight="800" fill="#1f1d24">${fmtCurto(total)}</text></svg>
+      <text x="70" y="66" text-anchor="middle" font-size="11" fill="var(--tinta-2)">Total</text>
+      <text x="70" y="84" text-anchor="middle" font-size="15" font-weight="800" fill="var(--tinta)">${fmtCurto(total)}</text></svg>
     <div class="cat-lista">${cats.map((c) => `<div class="cat-item"><i style="background:${c.cor}"></i><span class="nome">${c.nome}</span><b>${Math.round((c.valor / total) * 100)}%</b></div>`).join("")}</div></div>`;
 }
 
@@ -616,14 +628,14 @@ function desenharPagamentos(d) {
       <svg class="anel" viewBox="0 0 86 86" role="img" aria-label="${pct}% das faturas pagas">
         <circle cx="43" cy="43" r="${R}" fill="none" stroke="var(--cartao-2)" stroke-width="10"/>
         <circle cx="43" cy="43" r="${R}" fill="none" stroke="var(--ok)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(pct / 100) * C} ${C}" transform="rotate(-90 43 43)"/>
-        <text x="43" y="49" text-anchor="middle" font-size="17" font-weight="800" fill="#1f1d24">${pct}%</text></svg>
+        <text x="43" y="49" text-anchor="middle" font-size="17" font-weight="800" fill="var(--tinta)">${pct}%</text></svg>
       <div><div class="i-tit">${pagas.length} de ${total} faturas pagas</div><div class="sub">Marque como paga em “Minhas faturas”.</div></div></div>
     ${pagas.length ? pagas.slice(0, 3).map((f) => `<div class="item">${logo(f.cartao)}<div class="i-txt"><div class="i-tit">${CARTOES[f.cartao].nome} · ${rotuloMes(f.mes_ref)}</div><div class="i-sub">Pago em ${dataBR(f.pago_em)}</div></div><div class="i-val">${fmt(f.total)}</div></div>`).join("") : `<p class="sub" style="margin-top:12px">Nenhum pagamento registrado ainda.</p>`}`;
 }
 
 function anelMini(p, total, c) {
   const R = 15, C = 2 * Math.PI * R, f = p / total;
-  return `<svg class="anel-mini" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="${R}" fill="none" stroke="#e6e1d6" stroke-width="4"/><circle cx="19" cy="19" r="${R}" fill="none" stroke="${cor(c)}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${f * C} ${C}" transform="rotate(-90 19 19)"/><text x="19" y="22.5" text-anchor="middle">${Math.round(f * 100)}%</text></svg>`;
+  return `<svg class="anel-mini" viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="${R}" fill="none" stroke="var(--linha)" stroke-width="4"/><circle cx="19" cy="19" r="${R}" fill="none" stroke="${cor(c)}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${f * C} ${C}" transform="rotate(-90 19 19)"/><text x="19" y="22.5" text-anchor="middle">${Math.round(f * 100)}%</text></svg>`;
 }
 const faltamTag = (p) => `<span class="faltam${p.faltam === 1 ? " ultima" : ""}">${p.faltam === 1 ? "última parcela" : `faltam ${p.faltam}`}</span>`;
 

@@ -10,6 +10,7 @@ Painel mês a mês das faturas dos cartões **Bradesco (Amazon Mastercard)** e *
 - **Conferência:** antes de salvar, a soma dos lançamentos é comparada com o total da fatura.
 - **Itaú em planilha (.xlsx):** a fatura aberta do Itaú também pode ser importada em `.xlsx` (lida no navegador com JSZip).
 - **Bradesco — extrato em aberto (PDF):** o banco envia a fatura em dois formatos. O PDF "Situação do extrato: EM ABERTO" traz só as compras do ciclo atual; ao importá-lo o painel cria a fatura do mês seguinte a partir da última fatura fechada, reconhece as parcelas que já estavam projetadas (sem duplicar, só atualiza o valor) e adiciona apenas as compras novas. A conferência compara o total do app com o ciclo aberto + a fatura fechada ainda não paga. O PDF da fatura fechada, quando chegar, substitui a fatura em aberto.
+- **Tema claro/escuro:** no menu da conta (avatar) há o seletor de tema. A escolha fica guardada neste navegador.
 - **Projeção:** meses com fatura importada mostram o total real. Os meses depois da última fatura de cada cartão mostram só as parcelas já contratadas (compras novas entram quando você importar a próxima fatura).
 - Importar de novo o mesmo cartão e mês substitui a fatura anterior.
 
