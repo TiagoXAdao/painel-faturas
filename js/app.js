@@ -974,11 +974,24 @@ function desenharContas() {
       <div><b>Parabéns! Você economizou ${fmt(economizado)}</b>
       <div class="sub">${desistidas.length === 1 ? "Desistindo de 1 compra" : `Desistindo de ${desistidas.length} compras`}</div>
       <ul class="pb-lista">${desistidas.map((s) => `<li><span>${esc(s.descricao)} <span class="sub">· ${s.parcelas}x · ${CARTOES[s.cartao].nome}</span></span><b>${fmt(s.valor)}</b>
-        <button class="link-btn" data-sim-reconsiderar="${s.id}">reconsiderar</button></li>`).join("")}</ul></div></article>` : "";
+        <button class="link-btn" data-sim-reconsiderar="${s.id}">reconsiderar</button>
+        <button class="icone-btn perigo pequeno" data-sim-excluir="${s.id}" title="Excluir" aria-label="Excluir ${esc(s.descricao)}">${ICONE.excluir}</button></li>`).join("")}</ul></div></article>` : "";
   el.innerHTML = parabens + junto + cards;
   el.querySelectorAll("[data-sim-editar]").forEach((b) => b.addEventListener("click", () => editarSim(b.dataset.simEditar)));
   el.querySelectorAll("[data-sim-desistir]").forEach((b) => b.addEventListener("click", () => desistirSim(b.dataset.simDesistir, true)));
   el.querySelectorAll("[data-sim-reconsiderar]").forEach((b) => b.addEventListener("click", () => desistirSim(b.dataset.simReconsiderar, false)));
+  el.querySelectorAll("[data-sim-excluir]").forEach((b) => b.addEventListener("click", () => excluirSim(b.dataset.simExcluir)));
+}
+// Exclui de vez uma compra em que você já desistiu (ela deixa de contar no "você economizou").
+async function excluirSim(id) {
+  const sim = simulacoes.find((x) => x.id === id); if (!sim) return;
+  if (!confirm(`Excluir "${sim.descricao}" de vez? Ela deixa de contar no valor que você economizou.`)) return;
+  const { error } = await sb.from("simulacoes").delete().eq("id", id);
+  if (error) return aviso("Erro ao excluir: " + error.message);
+  simulacoes = simulacoes.filter((x) => x.id !== id);
+  if (simEditando === id) limparFormSim();
+  aviso("Compra excluída.");
+  desenhar();
 }
 function limparFormSim() {
   simEditando = null;

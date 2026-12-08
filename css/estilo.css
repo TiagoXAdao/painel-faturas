@@ -495,3 +495,6 @@ tr.total td { border-top: 2px solid var(--linha); }
 @media (max-width: 1100px) { .fin-resumo-card .fin-mini { height: auto; } }
 
 .previa-item tr.novo td { background: #fff8d6; }
+.pb-lista li .icone-btn.pequeno { width: 28px; height: 28px; border-radius: 9px; align-self: center; }
+.pb-lista li .icone-btn.pequeno svg { width: 14px; height: 14px; }
+.icone-btn.perigo:hover { background: var(--venc); color: #fff; }
