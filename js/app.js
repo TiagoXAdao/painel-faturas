@@ -34,6 +34,7 @@ const ICONE = {
   relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   alerta: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
   carteira: '<path d="M3 7h18v13H3z"/><path d="M16 13h2M3 7l3-4h12l3 4"/>',
+  meta: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
 };
 
 function aviso(txt, ms = 3500) {
@@ -1047,8 +1048,11 @@ $("form-sim").addEventListener("submit", async (e) => {
 
 // ================= INVESTIMENTOS =================
 const TIPOS_INV = ["Cofrinho", "CDB", "Tesouro Direto", "LCI / LCA", "Poupança", "Fundo de investimento", "Ações / FIIs", "Previdência", "Outro"];
+const INDEXADORES_INV = ["CDI", "CDB", "Prefixado", "IPCA+", "Poupança", "Outro"];
 const opcoesTipo = (sel) => TIPOS_INV.concat(sel && !TIPOS_INV.includes(sel) ? [sel] : []).map((t) => `<option ${t === sel ? "selected" : ""}>${esc(t)}</option>`).join("");
+const opcoesIndexador = (sel) => INDEXADORES_INV.concat(sel && !INDEXADORES_INV.includes(sel) ? [sel] : []).map((t) => `<option ${t === sel ? "selected" : ""}>${esc(t)}</option>`).join("");
 $("inv-tipo").innerHTML = opcoesTipo();
+$("inv-indexador").innerHTML = opcoesIndexador();
 function totaisInvestimento() {
   $("inv-total").textContent = fmt(investimentos.reduce((s, i) => s + Number(i.valor), 0));
   const por = {};
@@ -1057,11 +1061,14 @@ function totaisInvestimento() {
 }
 function desenharInvestimentos() {
   totaisInvestimento();
+  desenharMetaInvestimentos();
   const box = $("inv-lista");
   if (box.contains(document.activeElement)) return; // não recria a lista enquanto a pessoa digita
   if (!investimentos.length) { box.innerHTML = `<p class="sub">Nenhum investimento cadastrado ainda.</p>`; return; }
   box.innerHTML = investimentos.map((i) => `<div class="inv-linha" data-id="${i.id}">
     <select data-campo="tipo" aria-label="Tipo">${opcoesTipo(i.tipo)}</select>
+    <select data-campo="indexador" aria-label="Indexador">${opcoesIndexador(i.indexador)}</select>
+    <input data-campo="percentual" value="${i.percentual != null ? fmtNum(i.percentual) : ""}" inputmode="decimal" placeholder="%" aria-label="Percentual">
     <input data-campo="descricao" value="${esc(i.descricao)}" maxlength="80" placeholder="Descrição" aria-label="Descrição">
     <input data-campo="valor" value="${fmtNum(i.valor)}" inputmode="decimal" aria-label="Valor investido">
     <button class="icone-btn" data-inv-excluir="${i.id}" title="Excluir">${ICONE.excluir}</button></div>`).join("");
@@ -1075,11 +1082,17 @@ async function salvarInv(campo) {
     v = lerValor(v);
     if (v === null || !(v >= 0)) { aviso("Valor inválido."); return desenharInvestimentosForcado(); }
   }
+  if (nome === "percentual") {
+    v = v ? lerValor(v) : null;
+    if (v !== null && !(v >= 0)) { aviso("Percentual inválido."); return desenharInvestimentosForcado(); }
+  }
   const { data, error } = await sb.from("investimentos").update({ [nome]: v, updated_at: new Date().toISOString() }).eq("id", id).select().single();
   if (error) return aviso("Erro ao salvar: " + error.message);
   investimentos = investimentos.map((x) => (x.id === id ? data : x));
   if (nome === "valor") campo.value = fmtNum(data.valor);
+  if (nome === "percentual") campo.value = data.percentual != null ? fmtNum(data.percentual) : "";
   totaisInvestimento();
+  desenharMetaInvestimentos();
   aviso("Salvo.", 1200);
 }
 function desenharInvestimentosForcado() { document.activeElement?.blur(); desenharInvestimentos(); }
@@ -1094,11 +1107,80 @@ $("form-inv").addEventListener("submit", async (e) => {
   e.preventDefault();
   const valor = lerValor($("inv-valor").value);
   if (valor === null || !(valor >= 0)) return aviso("Digite um valor válido, como 1.000,00.");
-  const { data, error } = await sb.from("investimentos").insert({ tipo: $("inv-tipo").value, descricao: $("inv-desc").value.trim(), valor, user_id: usuario.id }).select().single();
+  const percTxt = $("inv-percentual").value.trim();
+  const percentual = percTxt ? lerValor(percTxt) : null;
+  if (percTxt && (percentual === null || !(percentual >= 0))) return aviso("Digite um percentual válido, como 110.");
+  const { data, error } = await sb.from("investimentos")
+    .insert({ tipo: $("inv-tipo").value, indexador: $("inv-indexador").value, percentual, descricao: $("inv-desc").value.trim(), valor, user_id: usuario.id })
+    .select().single();
   if (error) return aviso("Erro ao salvar: " + error.message);
   investimentos = [...investimentos, data];
   e.target.reset();
   desenharInvestimentosForcado();
+});
+
+// ---------- meta de investimentos (fica na tabela compartilhada "configuracoes") ----------
+function metaInvestimento() {
+  const m = config.meta_investimentos;
+  if (!m || !(Number(m.valor) > 0) || !m.data_alvo) return null;
+  return { valor: Number(m.valor), anos: Number(m.anos) || null, dataAlvo: m.data_alvo };
+}
+function mesesEntre(hojeStr, alvoStr) {
+  const hoje = new Date(hojeStr + "T00:00:00"), alvo = new Date(alvoStr + "T00:00:00");
+  let meses = (alvo.getFullYear() - hoje.getFullYear()) * 12 + (alvo.getMonth() - hoje.getMonth());
+  if (alvo.getDate() < hoje.getDate()) meses -= 1;
+  return meses;
+}
+function desenharMetaInvestimentos() {
+  const box = $("meta-inv-kpis");
+  if (!box) return;
+  const m = metaInvestimento();
+  const total = investimentos.reduce((s, i) => s + Number(i.valor), 0);
+  if (!m) {
+    box.innerHTML =
+      kpi("Meta de investimentos", "Nenhuma meta definida", "Clique em “Definir meta” para acompanhar.", ICONE.meta, "ic-neutro") +
+      kpi("Total investido hoje", fmt(total), `${investimentos.length} investimento(s)`, ICONE.carteira, "ic-neutro") +
+      kpi("Aporte mensal necessário", "—", "defina uma meta para calcular", ICONE.relogio, "ic-neutro");
+    return;
+  }
+  const faltam = Math.max(0, m.valor - total);
+  const meses = mesesEntre(hojeISO(), m.dataAlvo);
+  const atingida = faltam <= 0;
+  const venceu = !atingida && meses <= 0;
+  const aporte = !atingida && meses > 0 ? faltam / meses : 0;
+  box.innerHTML =
+    kpi("Meta de investimentos", fmt(m.valor), `até ${rotuloMes(m.dataAlvo.slice(0, 7), true)}${m.anos ? ` · ${m.anos} ano(s)` : ""}`, ICONE.meta, "ic-neutro") +
+    kpi("Falta para a meta", atingida ? "Meta atingida! 🎉" : fmt(faltam), `total investido hoje: ${fmt(total)}`, ICONE.carteira, atingida ? "ic-ok" : "ic-pend") +
+    kpi("Aporte mensal necessário", atingida ? "—" : venceu ? "Prazo vencido" : fmt(aporte),
+      atingida ? "nenhum aporte necessário" : venceu ? "ajuste o prazo da meta" : `por mês, nos próximos ${meses} mês(es)`,
+      ICONE.relogio, atingida ? "ic-ok" : venceu ? "ic-venc" : "ic-pend", "destaque");
+}
+$("config-meta-inv").addEventListener("click", () => {
+  const m = metaInvestimento();
+  $("meta-inv-valor").value = m ? m.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "";
+  $("meta-inv-anos").value = m?.anos ?? "";
+  $("dlg-meta-inv").showModal();
+});
+$("form-meta-inv").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const valor = lerValor($("meta-inv-valor").value);
+  const anos = Number($("meta-inv-anos").value);
+  let novaMeta = null;
+  if (valor) {
+    if (!(valor > 0)) return aviso("Digite um valor de meta válido.");
+    if (!(anos > 0)) return aviso("Digite o prazo da meta em anos.");
+    const hoje = new Date();
+    const alvo = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+    alvo.setMonth(alvo.getMonth() + Math.round(anos * 12));
+    const dataAlvo = `${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, "0")}-${String(alvo.getDate()).padStart(2, "0")}`;
+    novaMeta = { valor, anos, data_alvo: dataAlvo };
+  }
+  const { error } = await sb.from("configuracoes").upsert({ chave: "meta_investimentos", valor: novaMeta, atualizado_por: usuario.id, updated_at: new Date().toISOString() });
+  if (error) return aviso("Erro ao salvar: " + error.message);
+  config.meta_investimentos = novaMeta;
+  $("dlg-meta-inv").close();
+  aviso(novaMeta ? "Meta de investimentos salva." : "Meta de investimentos desligada.");
+  desenharMetaInvestimentos();
 });
 
 // ================= FINANCEIRO (orçamento mensal; só o dono vê) =================

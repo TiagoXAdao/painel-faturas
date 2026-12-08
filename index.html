@@ -224,16 +224,25 @@
     <!-- INVESTIMENTOS -->
     <section class="view" data-view="investimentos" hidden>
       <div class="cartao">
+        <div class="fin-cab">
+          <div><h2 class="tit">Meta de investimentos</h2><p class="sub">Quanto falta e quanto investir por mês para chegar lá.</p></div>
+          <button class="btn claro" type="button" id="config-meta-inv">Definir meta</button>
+        </div>
+        <div class="kpis kpis-3" id="meta-inv-kpis"></div>
+      </div>
+      <div class="cartao">
         <h2 class="tit">Meus investimentos</h2>
         <div class="inv-total"><div><span class="sub">Total investido</span><b id="inv-total">R$ 0,00</b></div><div class="inv-tipos" id="inv-tipos"></div></div>
         <form id="form-inv" class="form-linha">
           <label>Tipo <select id="inv-tipo"></select></label>
+          <label>Indexador <select id="inv-indexador"></select></label>
+          <label>Percentual (%) <input id="inv-percentual" inputmode="decimal" placeholder="Ex.: 110"></label>
           <label>Descrição <input id="inv-desc" maxlength="80" placeholder="Ex.: Nubank 100% CDI"></label>
           <label>Valor investido (R$) <input id="inv-valor" required inputmode="decimal" placeholder="1.000,00"></label>
           <div class="acoes-form"><button class="btn escuro" type="submit">Adicionar</button></div>
         </form>
         <div class="tabela-rolagem"><div id="inv-lista" class="inv-lista"></div></div>
-        <p class="sub">Os campos são editáveis: altere o tipo, a descrição ou o valor direto na linha e o painel salva sozinho.</p>
+        <p class="sub">Os campos são editáveis: altere o tipo, o indexador, o percentual, a descrição ou o valor direto na linha e o painel salva sozinho.</p>
       </div>
     </section>
 
@@ -276,6 +285,21 @@
       <p class="sub">Valor máximo que você quer gastar por mês somando as faturas de todos os cartões. Se o total do mês passar disso, aparece um alerta vermelho no topo do painel.</p>
       <label>Teto mensal (R$) <input type="text" id="teto-valor" inputmode="decimal" placeholder="Ex.: 5.000,00"></label>
       <p class="sub">Deixe vazio para desligar o alerta.</p>
+      <div class="linha-botoes">
+        <button class="btn escuro" type="submit">Salvar</button>
+        <button class="btn claro" type="button" data-fechar>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Meta de investimentos -->
+  <dialog id="dlg-meta-inv">
+    <form id="form-meta-inv" method="dialog">
+      <h2>Meta de investimentos</h2>
+      <p class="sub">Quanto você quer ter investido e em quantos anos. O painel calcula quanto falta e quanto investir por mês para chegar lá.</p>
+      <label>Valor da meta (R$) <input type="text" id="meta-inv-valor" inputmode="decimal" placeholder="Ex.: 100.000,00"></label>
+      <label>Prazo (anos) <input type="number" id="meta-inv-anos" min="1" max="60" step="0.5" placeholder="Ex.: 5"></label>
+      <p class="sub">Deixe o valor da meta vazio para desligar.</p>
       <div class="linha-botoes">
         <button class="btn escuro" type="submit">Salvar</button>
         <button class="btn claro" type="button" data-fechar>Cancelar</button>

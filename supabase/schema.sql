@@ -160,3 +160,8 @@ alter table public.financeiro_itens
 alter table public.financeiro_itens drop constraint if exists financeiro_itens_pagos_check;
 alter table public.financeiro_itens add constraint financeiro_itens_pagos_check
   check (jsonb_typeof(pagos) = 'array' and jsonb_array_length(pagos) = 12);
+
+-- Investimentos: indexador (CDI, CDB, Prefixado, IPCA+, Poupança, Outro) e percentual de rentabilidade.
+-- A meta (valor, prazo em anos e data-alvo) fica em public.configuracoes, chave "meta_investimentos".
+alter table public.investimentos add column if not exists indexador text not null default 'Outro';
+alter table public.investimentos add column if not exists percentual numeric(6,2);

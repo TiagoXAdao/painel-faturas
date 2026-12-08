@@ -464,8 +464,16 @@ dialog label { display: block; font-size: 13px; font-weight: 600; color: var(--t
 .inv-total b { display: block; font-size: 30px; letter-spacing: -.03em; }
 .inv-tipos { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-inv { background: var(--cartao-2); border-radius: 999px; padding: 6px 12px; font-size: 13px; }
-.inv-linha { display: grid; grid-template-columns: 200px 1fr 190px 36px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linha); }
-@media (max-width: 720px) { .inv-linha { grid-template-columns: 1fr 1fr 36px; } .inv-linha input[data-campo="descricao"] { grid-column: 1 / -1; order: 3; } .sim header { flex-direction: column; } }
+.inv-linha { display: grid; grid-template-columns: 160px 140px 90px 1fr 170px 36px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linha); }
+@media (max-width: 900px) {
+  .inv-linha { grid-template-columns: 1fr 1fr 36px; }
+  .inv-linha input[data-campo="descricao"] { grid-column: 1 / -1; order: 5; }
+  .inv-linha select[data-campo="indexador"] { order: 2; }
+  .inv-linha input[data-campo="percentual"] { order: 3; }
+  .inv-linha input[data-campo="valor"] { order: 4; }
+  .inv-linha button { order: 6; }
+  .sim header { flex-direction: column; }
+}
 .inv-total .chip-inv b { display: inline; font-size: 13px; letter-spacing: 0; margin-left: 4px; }
 /* menu com 7 itens: em telas médias passa para uma linha própria, sem cortar */
 @media (min-width: 721px) and (max-width: 1380px) {
