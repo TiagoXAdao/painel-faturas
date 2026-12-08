@@ -153,3 +153,10 @@ grant select, insert, update, delete on public.financeiro_itens to authenticated
 
 -- Fatura em aberto (importada da planilha xlsx do Itaú, valor parcial). O PDF final do mês substitui.
 alter table public.faturas add column if not exists aberta boolean not null default false;
+
+-- Despesas do Financeiro: marca cada mês como pago (célula verde)
+alter table public.financeiro_itens
+  add column if not exists pagos jsonb not null default '[false,false,false,false,false,false,false,false,false,false,false,false]'::jsonb;
+alter table public.financeiro_itens drop constraint if exists financeiro_itens_pagos_check;
+alter table public.financeiro_itens add constraint financeiro_itens_pagos_check
+  check (jsonb_typeof(pagos) = 'array' and jsonb_array_length(pagos) = 12);

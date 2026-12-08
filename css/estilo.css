@@ -498,3 +498,18 @@ tr.total td { border-top: 2px solid var(--linha); }
 .pb-lista li .icone-btn.pequeno { width: 28px; height: 28px; border-radius: 9px; align-self: center; }
 .pb-lista li .icone-btn.pequeno svg { width: 14px; height: 14px; }
 .icone-btn.perigo:hover { background: var(--venc); color: #fff; }
+
+/* Despesas do Financeiro: marcador "pago" + célula em verde claro */
+.fin-grade td.fin-c { position: relative; border-radius: 10px; transition: background .15s; }
+.fin-grade td.fin-c.pago { background: var(--ok-bg); }
+.fin-grade td.fin-c.pago input.fin-v { color: var(--ok); font-weight: 600; }
+.fin-grade td.fin-c.pago input.fin-v:hover { background: transparent; }
+.fin-grade td.fin-c.pago input.fin-v:focus { background: #fff; }
+.fin-grade input.fin-pago { -webkit-appearance: none; appearance: none; position: absolute; left: 5px; top: 50%; transform: translateY(-50%);
+  width: 14px; height: 14px; padding: 0; margin: 0; border: 1.5px solid #c9c3b6; border-radius: 50%; background: #fff; cursor: pointer; display: grid; place-items: center; }
+.fin-grade input.fin-pago:hover { border-color: var(--ok); background: var(--ok-bg); }
+.fin-grade input.fin-pago:checked { background: var(--ok); border-color: var(--ok); }
+.fin-grade input.fin-pago:checked::after { content: ""; width: 4px; height: 7px; border: solid #fff; border-width: 0 1.7px 1.7px 0; transform: translateY(-1px) rotate(45deg); }
+.fin-grade input.fin-pago:focus-visible { outline: 2px solid var(--amarelo); outline-offset: 2px; }
+.fin-grade td.fin-c.zero:not(.pago) input.fin-pago { visibility: hidden; }
+.fin-grade td.fin-c input.fin-v { padding-left: 22px; width: 88px; }

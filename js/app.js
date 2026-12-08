@@ -1139,16 +1139,21 @@ function resumoFin() {
 function gradeFin(tipo) {
   const linhas = financeiro.filter((r) => r.tipo === tipo);
   const corpo = linhas.map((r) => `<tr data-id="${r.id}"><td class="fin-nome"><input data-cat value="${esc(r.categoria)}" maxlength="60" aria-label="Nome"></td>${
-    r.valores.map((v, i) => `<td><input class="fin-v" data-mes="${i}" value="${fmtNum(v)}" inputmode="decimal" aria-label="${MESES_FIN[i]}"></td>`).join("")
+    r.valores.map((v, i) => {
+      const pago = tipo === "despesa" && !!(r.pagos || [])[i];
+      return `<td${tipo === "despesa" ? ` class="fin-c${pago ? " pago" : ""}${Number(v) ? "" : " zero"}"` : ""}><input class="fin-v" data-mes="${i}" value="${fmtNum(v)}" inputmode="decimal" aria-label="${MESES_FIN[i]}">${
+        tipo === "despesa" ? `<input type="checkbox" class="fin-pago" data-pago="${i}"${pago ? " checked" : ""} title="Marcar como pago" aria-label="Pago em ${MESES_FIN[i]}">` : ""}</td>`;
+    }).join("")
   }<td class="num" data-total-linha="${r.id}">${fmtNum(somaV(r.valores))}</td><td><button class="icone-btn" data-fin-del="${r.id}" title="Excluir linha">${ICONE.excluir}</button></td></tr>`).join("");
   $("fin-" + tipo + "s").innerHTML = `<table class="fin-grade"><thead><tr><th>Categoria</th>${MESES_FIN.map((m) => `<th class="num">${m}</th>`).join("")}<th class="num">Total</th><th></th></tr></thead><tbody>${corpo}</tbody><tfoot></tfoot></table>`;
 }
 function ligarGradeFin(tipo) {
   const box = $("fin-" + tipo + "s");
-  box.querySelectorAll("input").forEach((inp) => {
+  box.querySelectorAll("input:not(.fin-pago)").forEach((inp) => {
     inp.addEventListener("focus", () => inp.select());
     inp.addEventListener("change", () => salvarFin(inp));
   });
+  box.querySelectorAll(".fin-pago").forEach((cb) => cb.addEventListener("change", () => salvarPago(cb)));
   box.querySelectorAll("[data-fin-del]").forEach((b) => b.addEventListener("click", () => excluirFin(b.dataset.finDel)));
 }
 function desenharFinanceiro(forcar = false) {
@@ -1171,9 +1176,23 @@ async function salvarFin(inp) {
   const { data, error } = await sb.from("financeiro_itens").update({ ...reg, updated_at: new Date().toISOString() }).eq("id", id).select().single();
   if (error) { aviso("Erro ao salvar: " + error.message); return; }
   Object.assign(r, data);
-  if (!inp.hasAttribute("data-cat")) inp.value = fmtNum(data.valores[+inp.dataset.mes]);
+  if (!inp.hasAttribute("data-cat")) {
+    inp.value = fmtNum(data.valores[+inp.dataset.mes]);
+    inp.closest("td").classList.toggle("zero", !Number(data.valores[+inp.dataset.mes]));
+  }
   resumoFin();
   aviso("Salvo.", 1200);
+}
+// Marca/desmarca uma despesa do mês como paga (a célula fica verde clarinho).
+async function salvarPago(cb) {
+  const tr = cb.closest("tr"), r = financeiro.find((x) => x.id === tr.dataset.id); if (!r) return;
+  const mes = +cb.dataset.pago, marcado = cb.checked;
+  const pagos = Array.from({ length: 12 }, (_, i) => (i === mes ? marcado : !!(r.pagos || [])[i]));
+  cb.closest("td").classList.toggle("pago", marcado); // responde na hora; volta atrás se não salvar
+  const { data, error } = await sb.from("financeiro_itens").update({ pagos, updated_at: new Date().toISOString() }).eq("id", r.id).select().single();
+  if (error) { cb.checked = !marcado; cb.closest("td").classList.toggle("pago", !marcado); return aviso("Erro ao salvar: " + error.message); }
+  Object.assign(r, data);
+  aviso(marcado ? `${r.categoria || "Despesa"} · ${MESES_FIN[mes]}: pago ✓` : "Pago desmarcado.", 1400);
 }
 async function excluirFin(id) {
   const r = financeiro.find((x) => x.id === id); if (!r) return;
@@ -1185,7 +1204,7 @@ async function excluirFin(id) {
 }
 document.querySelectorAll("[data-fin-add]").forEach((b) => b.addEventListener("click", async () => {
   const tipo = b.dataset.finAdd, ordem = Math.max(0, ...financeiro.filter((r) => r.tipo === tipo).map((r) => r.ordem)) + 1;
-  const { data, error } = await sb.from("financeiro_itens").insert({ tipo, categoria: tipo === "entrada" ? "Nova entrada" : "Nova despesa", ordem, ano: ANO_FIN, valores: Array(12).fill(0) }).select().single();
+  const { data, error } = await sb.from("financeiro_itens").insert({ tipo, categoria: tipo === "entrada" ? "Nova entrada" : "Nova despesa", ordem, ano: ANO_FIN, valores: Array(12).fill(0), pagos: Array(12).fill(false) }).select().single();
   if (error) return aviso("Erro: " + error.message);
   financeiro = [...financeiro, data];
   desenharFinanceiro(true);
