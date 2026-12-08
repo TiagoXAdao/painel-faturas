@@ -237,12 +237,13 @@
           <label>Tipo <select id="inv-tipo"></select></label>
           <label>Indexador <select id="inv-indexador"></select></label>
           <label>Percentual (%) <input id="inv-percentual" inputmode="decimal" placeholder="Ex.: 110"></label>
+          <label>Percentual ao <select id="inv-periodicidade"></select></label>
           <label>Descrição <input id="inv-desc" maxlength="80" placeholder="Ex.: Nubank 100% CDI"></label>
           <label>Valor investido (R$) <input id="inv-valor" required inputmode="decimal" placeholder="1.000,00"></label>
           <div class="acoes-form"><button class="btn escuro" type="submit">Adicionar</button></div>
         </form>
         <div class="tabela-rolagem"><div id="inv-lista" class="inv-lista"></div></div>
-        <p class="sub">Os campos são editáveis: altere o tipo, o indexador, o percentual, a descrição ou o valor direto na linha e o painel salva sozinho.</p>
+        <p class="sub">Os campos são editáveis: altere o tipo, o indexador, o percentual, a descrição ou o valor direto na linha e o painel salva sozinho. Quando o percentual é "ao dia", o painel aplica o rendimento composto sozinho a cada dia que passa e soma ao valor investido (e ao total).</p>
       </div>
     </section>
 

@@ -165,3 +165,9 @@ alter table public.financeiro_itens add constraint financeiro_itens_pagos_check
 -- A meta (valor, prazo em anos e data-alvo) fica em public.configuracoes, chave "meta_investimentos".
 alter table public.investimentos add column if not exists indexador text not null default 'Outro';
 alter table public.investimentos add column if not exists percentual numeric(6,2);
+
+-- Periodicidade do percentual (Dia/Mês/Ano). Quando "Dia", o painel aplica o rendimento composto
+-- a cada dia que se passa (no carregamento) e soma ao valor investido; rendimento_atualizado_em
+-- guarda até quando esse rendimento já foi aplicado, pra não contar o mesmo dia duas vezes.
+alter table public.investimentos add column if not exists periodicidade text not null default 'Ano';
+alter table public.investimentos add column if not exists rendimento_atualizado_em date;
