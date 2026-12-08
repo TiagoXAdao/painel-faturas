@@ -195,6 +195,7 @@ function rotear() {
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== v));
   document.querySelectorAll("#menu a").forEach((a) => (a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("tooltip").hidden = true;
+  $("filtro").hidden = v === "investimentos" || v === "financeiro"; // filtro por cartão não faz sentido nessas abas
   document.querySelector('#menu a[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
   if (usuario) desenhar();
 }

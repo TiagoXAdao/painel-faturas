@@ -513,3 +513,4 @@ tr.total td { border-top: 2px solid var(--linha); }
 .fin-grade input.fin-pago:focus-visible { outline: 2px solid var(--amarelo); outline-offset: 2px; }
 .fin-grade td.fin-c.zero:not(.pago) input.fin-pago { visibility: hidden; }
 .fin-grade td.fin-c input.fin-v { padding-left: 22px; width: 88px; }
+.filtro[hidden] { display: none; }
