@@ -1,6 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
 import * as pdfjs from "../vendor/pdf.min.mjs";
 import { lerFatura } from "./parser.js";
+import { lerFaturaXlsx } from "./parser_xlsx.js";
 import { projetar, rotuloMes, somaMes, CARTOES } from "./projecao.js";
 import { categoria, CATEGORIAS, OUTROS } from "./categorias.js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
@@ -45,9 +46,10 @@ function aviso(txt, ms = 3500) {
 
 function statusFatura(f) {
   if (f.pago_em) return "paga";
+  if (f.aberta) return "aberta"; // veio de planilha da fatura aberta (valor parcial, ainda não fechou)
   return f.vencimento < hojeISO() ? "vencida" : "pendente";
 }
-const ROT_STATUS = { paga: "Paga", pendente: "Pendente", vencida: "Vencida" };
+const ROT_STATUS = { paga: "Paga", aberta: "Em aberto", pendente: "Pendente", vencida: "Vencida" };
 const pill = (s) => `<span class="status ${s}">${ROT_STATUS[s]}</span>`;
 const nomeFatura = (f) => `Fatura ${CARTOES[f.cartao].nome} · ${MESES_LONGOS[+f.mes_ref.slice(5) - 1]}/${f.mes_ref.slice(0, 4)}`;
 
@@ -278,7 +280,10 @@ function faturaEmAberto(cartao, faturas = estado.faturas) {
   const fs = faturas.filter((f) => f.cartao === cartao).sort((a, b) => a.mes_ref.localeCompare(b.mes_ref));
   const ult = fs[fs.length - 1];
   if (!ult) return null;
-  let mes = somaMes(ult.mes_ref, 1), fecha = ult.proximo_fechamento || null;
+  // Se a última importada é a própria fatura aberta (planilha), é ela que está em aberto; o fechamento
+  // dela vem da fatura anterior (que avisou "previsão de fechamento da próxima fatura").
+  let mes = ult.aberta ? ult.mes_ref : somaMes(ult.mes_ref, 1);
+  let fecha = (ult.aberta ? fs[fs.length - 2]?.proximo_fechamento : ult.proximo_fechamento) || null;
   while (fecha && fecha < hojeISO()) { // já fechou e ainda não foi importada
     mes = somaMes(mes, 1);
     const [a, m, d] = fecha.split("-").map(Number);
@@ -386,9 +391,10 @@ function kpi(rot, val, det, icone, classeIcone, extra = "") {
 function desenharKpis(d) {
   const st = d.faturas.map(statusFatura);
   const n = (s) => st.filter((x) => x === s).length;
-  const porCartao = d.cs.filter((c) => d.refMes.cartoes[c]).map((c) => `${CARTOES[c].nome} ${fmt(d.refMes.cartoes[c].valor)}`);
+  const parcial = (c) => d.faturas.some((f) => f.cartao === c && f.mes_ref === d.ref && f.aberta);
+  const porCartao = d.cs.filter((c) => d.refMes.cartoes[c]).map((c) => `${CARTOES[c].nome} ${fmt(d.refMes.cartoes[c].valor)}${parcial(c) ? " (parcial)" : ""}`);
   const fechas = d.abertas.filter((a) => a.mes === d.ref && a.fecha).map((a) => `${d.cs.length > 1 ? CARTOES[a.cartao].nome + " " : ""}fecha ${dataBR(a.fecha).slice(0, 5)}`);
-  const valorPend = d.faturas.filter((f) => statusFatura(f) !== "paga").reduce((s, f) => s + Number(f.total), 0);
+  const valorPend = d.faturas.filter((f) => !["paga", "aberta"].includes(statusFatura(f))).reduce((s, f) => s + Number(f.total), 0);
   $("kpis").innerHTML =
     kpi("Faturas cadastradas", d.faturas.length, `${new Set(d.faturas.map((f) => f.cartao)).size} cartão(ões)`, ICONE.doc, "ic-neutro") +
     kpi("Faturas pagas", n("paga"), n("paga") ? "em dia" : "marque em Minhas faturas", ICONE.check, "ic-ok") +
@@ -661,7 +667,7 @@ function verFatura(id) {
   const f = estado.faturas.find((x) => x.id === id);
   const ls = estado.lancamentos.filter((l) => l.fatura_id === id).sort((a, b) => (a.data_compra || "").localeCompare(b.data_compra || ""));
   const confere = Math.abs(Number(f.total) - Number(f.soma_lancamentos)) < 0.05;
-  $("ver-conteudo").innerHTML = `<div class="fl-nome" style="margin-bottom:14px">${logo(f.cartao, "g")}<div><h2>${nomeFatura(f)}</h2><div class="sub">Fatura fechada · vence ${dataBR(f.vencimento)} · ${fmt(f.total)} · ${pill(statusFatura(f))}</div></div></div>
+  $("ver-conteudo").innerHTML = `<div class="fl-nome" style="margin-bottom:14px">${logo(f.cartao, "g")}<div><h2>${nomeFatura(f)}</h2><div class="sub">${f.aberta ? "Fatura em aberto (valor parcial)" : "Fatura fechada"} · vence ${dataBR(f.vencimento)} · ${fmt(f.total)} · ${pill(statusFatura(f))}</div></div></div>
     <p class="sub ${confere ? "ok" : "alerta"}">${confere ? "✓ Os lançamentos conferem com o total da fatura" : "⚠ Soma dos lançamentos: " + fmt(f.soma_lancamentos)}</p>
     <div class="tabela-rolagem"><table><thead><tr><th>Data</th><th>Compra</th><th>Categoria</th><th>Parcela</th><th class="num">Valor</th></tr></thead><tbody>
     ${ls.map((l) => { const c = categoria(l.descricao); return `<tr><td>${(l.data_compra || "").split("-").reverse().join("/")}</td><td class="desc">${esc(l.descricao)}</td><td><span class="tag cat"><i style="background:${c.cor}"></i>${c.nome}</span></td><td>${l.parcela ? l.parcela + "/" + l.total_parcelas : "—"}</td><td class="num">${fmt(l.valor)}</td></tr>`; }).join("")}
@@ -753,7 +759,8 @@ function desenharCartoes() {
     const fs = estado.faturas.filter((f) => f.cartao === c);
     const ids = new Set(fs.map((f) => f.id));
     const { meses, parcelasAtivas } = projetar(fs, estado.lancamentos.filter((l) => ids.has(l.fatura_id)));
-    const ult = [...fs].sort((a, b) => a.mes_ref.localeCompare(b.mes_ref)).pop();
+    const ordenadas = [...fs].sort((a, b) => a.mes_ref.localeCompare(b.mes_ref));
+    const ult = ordenadas.filter((f) => !f.aberta).pop() || ordenadas.pop(); // última FECHADA
     const ab = faturaEmAberto(c);
     const futuros = meses.filter((m) => ab && m.mes >= ab.mes);
     return `<article class="cartao">
@@ -773,7 +780,7 @@ function desenharCartoes() {
 
 // ================= IMPORTAÇÃO =================
 function linhaPagamentoAnterior(r) {
-  if (!r.pagamento_anterior_em) return `<p class="sub">Não encontrei pagamento da fatura anterior neste PDF.</p>`;
+  if (!r.pagamento_anterior_em) return `<p class="sub">Não encontrei pagamento da fatura anterior neste arquivo.</p>`;
   const mesAnt = somaMes(r.mes_ref, -1);
   const ant = estado.faturas.find((f) => f.cartao === r.cartao && f.mes_ref === mesAnt);
   const quanto = `${fmt(r.pagamento_anterior_valor)} em ${dataBR(r.pagamento_anterior_em)}`;
@@ -785,6 +792,16 @@ function linhaPagamentoAnterior(r) {
   return `<p class="sub">✓ Pagamento da fatura anterior: ${quanto} · ${fim}</p>`;
 }
 
+// JSZip (abre o .xlsx) só é carregado quando alguém importa uma planilha
+let jszipPromessa;
+const carregarJSZip = () => window.JSZip ? Promise.resolve(window.JSZip) : (jszipPromessa ||= new Promise((ok, falha) => {
+  const sc = document.createElement("script");
+  sc.src = "vendor/jszip.min.js";
+  sc.onload = () => ok(window.JSZip);
+  sc.onerror = () => { jszipPromessa = null; falha(new Error("Não consegui carregar o leitor de planilhas.")); };
+  document.head.appendChild(sc);
+}));
+
 let pendentes = [];
 $("arquivo").addEventListener("change", async (e) => {
   const arquivos = [...e.target.files];
@@ -795,8 +812,9 @@ $("arquivo").addEventListener("change", async (e) => {
   const html = [];
   for (const arq of arquivos) {
     try {
-      const pdf = await pdfjs.getDocument({ data: new Uint8Array(await arq.arrayBuffer()) }).promise;
-      const r = await lerFatura(pdf);
+      let r;
+      if (/\.xlsx$/i.test(arq.name)) r = await lerFaturaXlsx(await arq.arrayBuffer(), await carregarJSZip());
+      else r = await lerFatura(await pdfjs.getDocument({ data: new Uint8Array(await arq.arrayBuffer()) }).promise);
       r.arquivo = arq.name;
       limparDescricoes(r.lancamentos);
       pendentes.push(r);
@@ -807,7 +825,7 @@ $("arquivo").addEventListener("change", async (e) => {
         <p class="sub" style="margin-top:10px">Total da fatura <b>${r.total != null ? fmt(r.total) : "?"}</b> · ${r.lancamentos.length} lançamentos somando ${fmt(r.soma_lancamentos)} ·
         <span class="${confere ? "ok" : "alerta"}">${confere ? "✓ confere" : "⚠ não bate com o total — confira"}</span></p>
         <p class="sub">${parc.length} compras parceladas continuam nos próximos meses${existe ? ' · <b class="alerta">vai substituir a fatura já importada deste mês</b>' : ""}</p>
-        <p class="sub">${r.proximo_fechamento ? `<b>Fatura fechada</b> · a próxima fica em aberto até <b>${dataBR(r.proximo_fechamento)}</b> e passa a ser a do painel` : "Não encontrei a previsão de fechamento da próxima fatura neste PDF."}</p>
+        <p class="sub">${r.aberta ? `<b>Fatura em aberto</b> · o valor é parcial, até hoje. Quando ela fechar, importe o PDF final: ele substitui esta` : r.proximo_fechamento ? `<b>Fatura fechada</b> · a próxima fica em aberto até <b>${dataBR(r.proximo_fechamento)}</b> e passa a ser a do painel` : "Não encontrei a previsão de fechamento da próxima fatura neste PDF."}</p>
         ${linhaPagamentoAnterior(r)}
         <details><summary class="sub" style="cursor:pointer">Ver lançamentos</summary><div class="lista"><table><tbody>${r.lancamentos.map((l) => `<tr><td>${l.data_compra.split("-").reverse().join("/")}</td><td class="desc">${esc(l.descricao)}</td><td>${l.parcela ? l.parcela + "/" + l.total_parcelas : ""}</td><td class="num">${fmt(l.valor)}</td></tr>`).join("")}</tbody></table></div></details></div>`);
     } catch (err) {
@@ -833,7 +851,7 @@ $("confirmar-import").addEventListener("click", async () => {
         soma_lancamentos: r.soma_lancamentos, banco_proxima: r.banco_proxima, banco_demais: r.banco_demais, arquivo: r.arquivo,
         pago_em: antiga?.pago_em || null, // mantém o pagamento se a fatura for reimportada
         pagamento_anterior_em: r.pagamento_anterior_em, pagamento_anterior_valor: r.pagamento_anterior_valor,
-        proximo_fechamento: r.proximo_fechamento,
+        proximo_fechamento: r.proximo_fechamento, aberta: !!r.aberta,
       }).select().single();
       if (error) throw error;
       const { error: e2 } = await sb.from("lancamentos").insert(r.lancamentos.map((l) => ({ ...l, fatura_id: f.id })));

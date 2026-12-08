@@ -92,7 +92,7 @@ function detectarCartao(txt) {
 
 // Comparações de texto ignoram espaços (alguns PDFs separam as letras das palavras).
 const compacto = (t) => t.replace(/\s+/g, "");
-const RE_PAGAMENTO = /pagamentorecebido|pagamentoviaconta|pagamentoefetuado|pagamentosefetuados|pagto/i;
+const RE_PAGAMENTO = /pagamentorecebido|pagamentoviaconta|pagamentoefetuado|pagamentosefetuados|pagamentocomsaldo|pagto/i;
 const IGNORAR = /^total|saldoanterior/i;
 
 export function interpretar(linhas) {

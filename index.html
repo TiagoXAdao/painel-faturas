@@ -43,11 +43,11 @@
     </nav>
 
     <div class="topo-dir" id="topo-dir" hidden>
-      <label class="btn amarelo" for="arquivo" id="importar" title="Importar faturas em PDF" hidden>
+      <label class="btn amarelo" for="arquivo" id="importar" title="Importar faturas (PDF ou planilha xlsx)" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
         <span class="some-mobile">Importar faturas</span>
       </label>
-      <input type="file" id="arquivo" accept="application/pdf" multiple hidden>
+      <input type="file" id="arquivo" accept="application/pdf,.pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
       <button class="avatar" id="avatar" aria-haspopup="true" aria-expanded="false" title="Conta"></button>
       <div class="menu-conta" id="menu-conta" hidden>
         <div class="mc-nome" id="mc-nome"></div>
@@ -65,7 +65,7 @@
     <div class="login-lado">
       <span class="pilula amarela">Controle de faturas</span>
       <h1>Suas faturas e parcelas, <em>mês a mês</em>.</h1>
-      <p>Importe o PDF da fatura do Bradesco ou do Itaú e veja na hora quanto já está comprometido nos próximos meses.</p>
+      <p>Importe o PDF da fatura do Bradesco ou do Itaú (ou a planilha xlsx da fatura aberta do Itaú) e veja na hora quanto já está comprometido nos próximos meses.</p>
       <div class="login-logos"><img src="img/bradesco.png" alt="Bradesco"><img src="img/itau.png" alt="Itaú"></div>
     </div>
     <form id="form-login" class="cartao login-form">
@@ -153,6 +153,7 @@
         <div class="cab"><div><h2>Minhas faturas</h2><p class="sub">Importar de novo o mesmo cartão e mês substitui a fatura anterior</p></div>
           <div class="abas" id="abas-status" role="group" aria-label="Filtrar por situação">
             <button data-status="todas" aria-pressed="true">Todas</button>
+            <button data-status="aberta" aria-pressed="false">Em aberto</button>
             <button data-status="pendente" aria-pressed="false">Pendentes</button>
             <button data-status="vencida" aria-pressed="false">Vencidas</button>
             <button data-status="paga" aria-pressed="false">Pagas</button>

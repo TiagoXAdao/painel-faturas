@@ -277,6 +277,7 @@ input:focus, select:focus { outline: none; border-color: var(--tinta); backgroun
 .status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
 .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .status.paga { background: var(--ok-bg); color: var(--ok); }
+.status.aberta { background: #e3effd; color: #1c5cb5; }
 .status.pendente { background: var(--pend-bg); color: var(--pend); }
 .status.vencida { background: var(--venc-bg); color: var(--venc); }
 

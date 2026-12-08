@@ -150,3 +150,6 @@ alter table public.financeiro_itens enable row level security;
 create policy "financeiro so do dono" on public.financeiro_itens for all to authenticated
   using ((select public.eh_dono_financeiro())) with check ((select public.eh_dono_financeiro()));
 grant select, insert, update, delete on public.financeiro_itens to authenticated;
+
+-- Fatura em aberto (importada da planilha xlsx do Itaú, valor parcial). O PDF final do mês substitui.
+alter table public.faturas add column if not exists aberta boolean not null default false;
