@@ -923,7 +923,7 @@ $("confirmar-import").addEventListener("click", async () => {
   }
 });
 
-// ================= CONTAS A PENSAR (simulações, não alteram as faturas) =================
+// ================= DESEJO (antigo "Contas a pensar": simulações, não alteram as faturas) =================
 const opcoesCartao = Object.entries(CARTOES).map(([c, x]) => `<option value="${c}">${x.nome}</option>`).join("");
 $("sim-cartao").innerHTML = opcoesCartao;
 let simEditando = null;

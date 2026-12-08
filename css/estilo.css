@@ -407,7 +407,7 @@ dialog label { display: block; font-size: 13px; font-weight: 600; color: var(--t
 .grafico .linha-teto { stroke: #d92d20; stroke-width: 1.5; stroke-dasharray: 6 4; }
 .grafico .rot-teto { fill: #d92d20; font-weight: 700; }
 
-/* ============ Contas a pensar e Investimentos ============ */
+/* ============ Desejo e Investimentos ============ */
 .view > .cartao + .cartao, .view > .cartao + div, #lista-sim > .cartao { margin-top: 18px; }
 .tit { margin: 0 0 4px; font-size: 20px; letter-spacing: -.02em; }
 .form-linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; margin: 16px 0; }
