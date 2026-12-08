@@ -8,6 +8,8 @@ Painel mês a mês das faturas dos cartões **Bradesco (Amazon Mastercard)** e *
 
 - **Importar faturas (PDF):** o PDF é lido no próprio navegador (pdf.js). O leitor identifica o banco, o vencimento, o total e cada lançamento. Compras parceladas (`03/10`, `(03/10)`) são projetadas nos meses seguintes até a última parcela.
 - **Conferência:** antes de salvar, a soma dos lançamentos é comparada com o total da fatura.
+- **Itaú em planilha (.xlsx):** a fatura aberta do Itaú também pode ser importada em `.xlsx` (lida no navegador com JSZip).
+- **Bradesco — extrato em aberto (PDF):** o banco envia a fatura em dois formatos. O PDF "Situação do extrato: EM ABERTO" traz só as compras do ciclo atual; ao importá-lo o painel cria a fatura do mês seguinte a partir da última fatura fechada, reconhece as parcelas que já estavam projetadas (sem duplicar, só atualiza o valor) e adiciona apenas as compras novas. A conferência compara o total do app com o ciclo aberto + a fatura fechada ainda não paga. O PDF da fatura fechada, quando chegar, substitui a fatura em aberto.
 - **Projeção:** meses com fatura importada mostram o total real. Os meses depois da última fatura de cada cartão mostram só as parcelas já contratadas (compras novas entram quando você importar a próxima fatura).
 - Importar de novo o mesmo cartão e mês substitui a fatura anterior.
 
@@ -33,7 +35,7 @@ O filtro Todos / Bradesco / Itaú vale para todas as telas.
 | `img/` | Logos dos bancos |
 | `js/config.js` | URL e chave pública do Supabase |
 | `supabase/schema.sql` | Tabelas `faturas` e `lancamentos` com RLS |
-| `vendor/` | pdf.js (Apache-2.0) |
+| `vendor/` | pdf.js (Apache-2.0), JSZip |
 
 ## Banco de dados (Supabase)
 

@@ -493,3 +493,5 @@ tr.total td { border-top: 2px solid var(--linha); }
 .fin-resumo-card #fin-resumo { flex: 1; display: flex; }
 .fin-resumo-card .fin-mini { height: 100%; }
 @media (max-width: 1100px) { .fin-resumo-card .fin-mini { height: auto; } }
+
+.previa-item tr.novo td { background: #fff8d6; }

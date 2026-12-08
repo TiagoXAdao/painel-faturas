@@ -802,6 +802,48 @@ const carregarJSZip = () => window.JSZip ? Promise.resolve(window.JSZip) : (jszi
   document.head.appendChild(sc);
 }));
 
+// Extrato EM ABERTO do Bradesco: só traz as compras do ciclo. A fatura aberta = parcelas que já eram
+// esperadas (continuação das parceladas da última fatura fechada) + compras novas. Nada é duplicado.
+function somaMesData(iso, n) {
+  const [a, m, d] = iso.split("-").map(Number);
+  const x = new Date(a, m - 1 + n, Math.min(d, new Date(a, m + n, 0).getDate()));
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+}
+function completarExtratoAberto(r) {
+  const fechadas = estado.faturas.filter((f) => f.cartao === r.cartao && !f.aberta).sort((a, b) => a.mes_ref.localeCompare(b.mes_ref));
+  const base = fechadas[fechadas.length - 1];
+  if (!base) throw new Error(`Para ler o extrato em aberto, importe antes a última fatura fechada do ${CARTOES[r.cartao].nome}.`);
+  r.base = base;
+  r.mes_ref = somaMes(base.mes_ref, 1);
+  r.vencimento = somaMesData(base.vencimento, 1); // o extrato aberto não traz vencimento: usa o mesmo dia do mês seguinte
+  const baseL = estado.lancamentos.filter((l) => l.fatura_id === base.id);
+  const chave = (t) => t.toLowerCase().replace(/[^a-z0-9*]/g, "");
+  const parecidas = (a, b) => { a = chave(a); b = chave(b); return a.length >= 6 && b.length >= 6 && (a.includes(b) || b.includes(a)); };
+  // parcelas que a fatura fechada já deixava previstas para este mês
+  const previstas = baseL.filter((l) => l.parcela && l.parcela < l.total_parcelas)
+    .map((l) => ({ data_compra: l.data_compra, descricao: l.descricao, valor: Number(l.valor), parcela: l.parcela + 1, total_parcelas: l.total_parcelas }));
+  const usadas = new Set(), jaExistiam = [], novos = [];
+  for (const x of r.lancamentos) {
+    if (x.parcela) {
+      const i = previstas.findIndex((f, k) => !usadas.has(k) && f.total_parcelas === x.total_parcelas && f.parcela === x.parcela &&
+        (parecidas(f.descricao, x.descricao) || f.data_compra === x.data_compra));
+      if (i >= 0) { usadas.add(i); previstas[i].valor = x.valor; jaExistiam.push(previstas[i]); continue; } // já existia: só atualiza o valor
+    } else if (baseL.some((b) => !b.parcela && b.data_compra === x.data_compra && Math.abs(Number(b.valor) - x.valor) < 0.005 && parecidas(b.descricao, x.descricao))) {
+      jaExistiam.push(x); continue; // compra que já está na fatura fechada
+    }
+    novos.push(x);
+  }
+  r.lancamentos = [...previstas, ...novos];
+  r.novos = novos; r.jaExistiam = jaExistiam;
+  r.soma_lancamentos = Math.round(r.lancamentos.reduce((t, l) => t + l.valor, 0) * 100) / 100;
+  r.total = r.soma_lancamentos;
+  // conferência: o total do app = ciclo aberto + fatura fechada ainda não paga
+  const devendo = base.pago_em ? 0 : Number(base.total);
+  r.devendo = devendo;
+  r.confere = r.total_extrato != null && Math.abs(r.total_extrato - (r.soma_pdf + devendo)) < 0.05;
+  return r;
+}
+
 let pendentes = [];
 $("arquivo").addEventListener("change", async (e) => {
   const arquivos = [...e.target.files];
@@ -816,11 +858,25 @@ $("arquivo").addEventListener("change", async (e) => {
       if (/\.xlsx$/i.test(arq.name)) r = await lerFaturaXlsx(await arq.arrayBuffer(), await carregarJSZip());
       else r = await lerFatura(await pdfjs.getDocument({ data: new Uint8Array(await arq.arrayBuffer()) }).promise);
       r.arquivo = arq.name;
+      if (r.formato === "extrato_aberto") completarExtratoAberto(r);
       limparDescricoes(r.lancamentos);
       pendentes.push(r);
       const confere = r.total != null && Math.abs(r.total - r.soma_lancamentos) < 0.05;
       const parc = r.lancamentos.filter((l) => l.parcela && l.parcela < l.total_parcelas);
       const existe = estado.faturas.some((f) => f.cartao === r.cartao && f.mes_ref === r.mes_ref);
+      if (r.formato === "extrato_aberto") {
+        const li = (l) => `<tr${r.novos.includes(l) ? ' class="novo"' : ""}><td>${l.data_compra.split("-").reverse().join("/")}</td><td class="desc">${esc(l.descricao)}</td><td>${l.parcela ? l.parcela + "/" + l.total_parcelas : ""}</td><td class="num">${fmt(l.valor)}</td><td>${r.novos.includes(l) ? '<span class="tag">novo</span>' : ""}</td></tr>`;
+        const jaNovas = r.novos.reduce((t, l) => t + l.valor, 0);
+        html.push(`<div class="previa-item"><div class="fl-nome">${logo(r.cartao, "g")}<div><b>${CARTOES[r.cartao].nome} · extrato em aberto · ${rotuloMes(r.mes_ref, true)}</b><small>${esc(arq.name)}</small></div></div>
+          <p class="sub" style="margin-top:10px">Fatura de ${rotuloMes(r.mes_ref, true)} (vencimento estimado ${dataBR(r.vencimento)}), valor parcial: <b>${fmt(r.total)}</b>${existe ? ' · <b class="alerta">vai substituir a fatura em aberto já importada</b>' : ""}</p>
+          <p class="sub"><b>${r.jaExistiam.length}</b> lançamento(s) do extrato já existiam e <b>não foram duplicados</b> · <b>${r.novos.length}</b> compra(s) nova(s) adicionada(s)${r.novos.length ? ` (${fmt(jaNovas)})` : ""}</p>
+          <p class="sub"><span class="${r.confere ? "ok" : "alerta"}">${r.confere
+            ? `✓ confere: ${fmt(r.total_extrato)} no app = ${fmt(r.soma_pdf)} do ciclo aberto${r.devendo ? ` + ${fmt(r.devendo)} da fatura de ${rotuloMes(r.base.mes_ref, true)}, que ainda não foi paga` : ""}`
+            : `⚠ o total do app (${r.total_extrato != null ? fmt(r.total_extrato) : "?"}) não bate com as linhas lidas (${fmt(r.soma_pdf)}) — confira`}</span></p>
+          <p class="sub">Quando a fatura fechar, importe o PDF dela: ele substitui esta.</p>
+          <details open><summary class="sub" style="cursor:pointer">Lançamentos desta fatura em aberto</summary><div class="lista"><table><tbody>${r.lancamentos.map(li).join("")}</tbody></table></div></details></div>`);
+        continue;
+      }
       html.push(`<div class="previa-item"><div class="fl-nome">${logo(r.cartao, "g")}<div><b>${CARTOES[r.cartao].nome} · vence ${dataBR(r.vencimento)}</b><small>${esc(arq.name)}</small></div></div>
         <p class="sub" style="margin-top:10px">Total da fatura <b>${r.total != null ? fmt(r.total) : "?"}</b> · ${r.lancamentos.length} lançamentos somando ${fmt(r.soma_lancamentos)} ·
         <span class="${confere ? "ok" : "alerta"}">${confere ? "✓ confere" : "⚠ não bate com o total — confira"}</span></p>

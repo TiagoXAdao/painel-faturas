@@ -173,6 +173,56 @@ export function interpretar(linhas) {
     pagamento_anterior_em, pagamento_anterior_valor, proximo_fechamento, lancamentos };
 }
 
+// ---------- Extrato "EM ABERTO" do app Bradesco Cartões ----------
+// O banco manda a fatura em dois formatos: o da fatura fechada (acima) e este, do ciclo ainda aberto:
+// "Situação do Extrato: EM ABERTO", só com as compras do ciclo, sem vencimento. O app costuma
+// repetir a mesma lista duas vezes no PDF; a cópia é ignorada.
+async function lerExtratoAberto(pdf) {
+  const itens = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    for (const it of tc.items) if (it.str && it.str.trim()) itens.push({ x: it.transform[4], y: it.transform[5] - (p - 1) * 2000, s: it.str.trim() });
+  }
+  if (!/Situa[cç][aã]odoExtrato:?EMABERTO/i.test(compacto(itens.map((i) => i.s).join(" ")))) return null;
+  if (!/bradesco/i.test(itens.map((i) => i.s).join(" "))) throw new Error("Extrato em aberto: só reconheço o do Bradesco.");
+  const ehValor = (t) => /^-?\d{1,3}(?:\.\d{3})*,\d{2}$/.test(t);
+  const seps = itens.filter((i) => /^Total para/i.test(i.s)).map((i) => i.y).sort((a, b) => b - a);
+  const secao = (i) => seps.filter((y) => y > i.y).length;
+  const ancoras = itens.filter((i) => i.x < 90 && /^\d{2}\/\d{2}$/.test(i.s)).sort((a, b) => b.y - a.y);
+  const linhas = ancoras.map((a) => {
+    const valor = itens.filter((i) => i.x > 470 && Math.abs(i.y - a.y) < 5 && ehValor(i.s)).sort((p, q) => q.x - p.x)[0];
+    const meus = itens.filter((i) => i.x >= 105 && i.x < 300 && secao(i) === secao(a) &&
+      Math.abs(i.y - a.y) <= 14 && ancoras.filter((o) => secao(o) === secao(a)).sort((p, q) => Math.abs(p.y - i.y) - Math.abs(q.y - i.y))[0] === a);
+    let desc = meus.sort((p, q) => q.y - p.y).map((i) => i.s).join(" ").replace(/(\d)\s+\/\s*(\d)/g, "$1/$2").replace(/\s+/g, " ").trim();
+    let parcela = null, total_parcelas = null;
+    const pm = desc.match(/\s*\(?\b(\d{1,2})\/(\d{1,2})\)?$/);
+    if (pm && +pm[1] >= 1 && +pm[2] >= 2 && +pm[1] <= +pm[2]) { parcela = +pm[1]; total_parcelas = +pm[2]; desc = desc.slice(0, pm.index).trim(); }
+    return { sec: secao(a), data_compra: `${a.s.slice(3, 5)}-${a.s.slice(0, 2)}`, descricao: desc, valor: valor ? brl(valor.s) : NaN, parcela, total_parcelas };
+  });
+  if (linhas.some((l) => !l.descricao || Number.isNaN(l.valor))) throw new Error("Não consegui ler todas as linhas do extrato em aberto.");
+  const vistas = new Set(), lancamentos = [];
+  for (const sec of [...new Set(linhas.map((l) => l.sec))]) {
+    const doSec = linhas.filter((l) => l.sec === sec).map(({ sec: _, ...l }) => l);
+    const assinatura = JSON.stringify(doSec);
+    if (vistas.has(assinatura)) continue; // lista repetida pelo app
+    vistas.add(assinatura);
+    lancamentos.push(...doSec);
+  }
+  if (!lancamentos.length) throw new Error("Não encontrei lançamentos neste extrato em aberto.");
+  const idTotal = itens.find((i) => /^Total da Fatura em Real/i.test(i.s));
+  const tv = idTotal && itens.find((i) => i.x > 470 && Math.abs(i.y - idTotal.y) < 5 && /R\$/.test(i.s));
+  const dt = itens.map((i) => i.s).join(" ").match(/Data:\s*(\d{2})\/(\d{2})\/(\d{4})/);
+  const soma = Math.round(lancamentos.reduce((t, l) => t + l.valor, 0) * 100) / 100;
+  return {
+    cartao: "bradesco", formato: "extrato_aberto", aberta: true,
+    extrato_em: dt ? `${dt[3]}-${dt[2]}-${dt[1]}` : null,
+    total_extrato: tv ? brl(tv.s.replace(/R\$\s*/, "")) : null,
+    vencimento: null, mes_ref: null, total: null, soma_lancamentos: soma, soma_pdf: soma,
+    banco_proxima: null, banco_demais: null, proximo_fechamento: null, pagamento_anterior_em: null, pagamento_anterior_valor: null,
+    lancamentos,
+  };
+}
+
 export async function lerFatura(pdf) {
-  return interpretar(await extrairTexto(pdf));
+  return (await lerExtratoAberto(pdf)) || interpretar(await extrairTexto(pdf));
 }
