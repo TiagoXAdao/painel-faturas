@@ -486,3 +486,9 @@ tr.total td { border-top: 2px solid var(--linha); }
 @media (max-width: 1100px) { .fin-topo { grid-template-columns: 1fr; } .fin-resumo-card { max-width: 380px; } }
 @media (max-width: 1100px) { .fin-topo { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) { .fin-topo .kpis-3 { grid-template-columns: minmax(0, 1fr); } .fin-resumo-card { max-width: none; } }
+/* resumo anual: mesma altura do bloco do gráfico, linhas distribuídas */
+.fin-topo { align-items: stretch; }
+.fin-resumo-card { display: flex; flex-direction: column; }
+.fin-resumo-card #fin-resumo { flex: 1; display: flex; }
+.fin-resumo-card .fin-mini { height: 100%; }
+@media (max-width: 1100px) { .fin-resumo-card .fin-mini { height: auto; } }
