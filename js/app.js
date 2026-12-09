@@ -248,7 +248,7 @@ async function carregar() {
   ]);
   if (!c.error) config = Object.fromEntries(c.data.map((r) => [r.chave, r.valor]));
   if (!si.error) simulacoes = si.data;
-  if (!inv.error) { investimentos = inv.data; await aplicarRendimentosDiarios(); }
+  if (!inv.error) investimentos = inv.data;
   if (souMembro) {
     // RLS já restringe ao próprio usuário: cada conta só recebe as suas linhas.
     const fin = await sb.from("financeiro_itens").select("*").eq("ano", ANO_FIN).order("ordem");
@@ -1049,14 +1049,8 @@ $("form-sim").addEventListener("submit", async (e) => {
 
 // ================= INVESTIMENTOS =================
 const TIPOS_INV = ["Cofrinho", "CDB", "Tesouro Direto", "LCI / LCA", "Poupança", "Fundo de investimento", "Ações / FIIs", "Previdência", "Outro"];
-const INDEXADORES_INV = ["CDI", "CDB", "Prefixado", "IPCA+", "Poupança", "Outro"];
-const PERIODICIDADES_INV = ["Dia", "Mês", "Ano"];
 const opcoesTipo = (sel) => TIPOS_INV.concat(sel && !TIPOS_INV.includes(sel) ? [sel] : []).map((t) => `<option ${t === sel ? "selected" : ""}>${esc(t)}</option>`).join("");
-const opcoesIndexador = (sel) => INDEXADORES_INV.concat(sel && !INDEXADORES_INV.includes(sel) ? [sel] : []).map((t) => `<option ${t === sel ? "selected" : ""}>${esc(t)}</option>`).join("");
-const opcoesPeriodicidade = (sel) => PERIODICIDADES_INV.map((t) => `<option ${t === (sel || "Ano") ? "selected" : ""}>${esc(t)}</option>`).join("");
 $("inv-tipo").innerHTML = opcoesTipo();
-$("inv-indexador").innerHTML = opcoesIndexador();
-$("inv-periodicidade").innerHTML = opcoesPeriodicidade();
 function totaisInvestimento() {
   $("inv-total").textContent = fmt(investimentos.reduce((s, i) => s + Number(i.valor), 0));
   const por = {};
@@ -1071,9 +1065,6 @@ function desenharInvestimentos() {
   if (!investimentos.length) { box.innerHTML = `<p class="sub">Nenhum investimento cadastrado ainda.</p>`; return; }
   box.innerHTML = investimentos.map((i) => `<div class="inv-linha" data-id="${i.id}">
     <select data-campo="tipo" aria-label="Tipo">${opcoesTipo(i.tipo)}</select>
-    <select data-campo="indexador" aria-label="Indexador">${opcoesIndexador(i.indexador)}</select>
-    <input data-campo="percentual" value="${i.percentual != null ? fmtNum(i.percentual) : ""}" inputmode="decimal" placeholder="%" aria-label="Percentual">
-    <select data-campo="periodicidade" aria-label="Percentual ao">${opcoesPeriodicidade(i.periodicidade)}</select>
     <input data-campo="descricao" value="${esc(i.descricao)}" maxlength="80" placeholder="Descrição" aria-label="Descrição">
     <input data-campo="valor" value="${fmtNum(i.valor)}" inputmode="decimal" aria-label="Valor investido">
     <button class="icone-btn" data-inv-excluir="${i.id}" title="Excluir">${ICONE.excluir}</button></div>`).join("");
@@ -1087,18 +1078,10 @@ async function salvarInv(campo) {
     v = lerValor(v);
     if (v === null || !(v >= 0)) { aviso("Valor inválido."); return desenharInvestimentosForcado(); }
   }
-  if (nome === "percentual") {
-    v = v ? lerValor(v) : null;
-    if (v !== null && !(v >= 0)) { aviso("Percentual inválido."); return desenharInvestimentosForcado(); }
-  }
-  const patch = { [nome]: v, updated_at: new Date().toISOString() };
-  // vira "Dia" agora: começa a contar o rendimento diário a partir de hoje (não aplica dias passados).
-  if (nome === "periodicidade" && v === "Dia") patch.rendimento_atualizado_em = hojeISO();
-  const { data, error } = await sb.from("investimentos").update(patch).eq("id", id).select().single();
+  const { data, error } = await sb.from("investimentos").update({ [nome]: v, updated_at: new Date().toISOString() }).eq("id", id).select().single();
   if (error) return aviso("Erro ao salvar: " + error.message);
   investimentos = investimentos.map((x) => (x.id === id ? data : x));
   if (nome === "valor") campo.value = fmtNum(data.valor);
-  if (nome === "percentual") campo.value = data.percentual != null ? fmtNum(data.percentual) : "";
   totaisInvestimento();
   desenharMetaInvestimentos();
   aviso("Salvo.", 1200);
@@ -1115,50 +1098,14 @@ $("form-inv").addEventListener("submit", async (e) => {
   e.preventDefault();
   const valor = lerValor($("inv-valor").value);
   if (valor === null || !(valor >= 0)) return aviso("Digite um valor válido, como 1.000,00.");
-  const percTxt = $("inv-percentual").value.trim();
-  const percentual = percTxt ? lerValor(percTxt) : null;
-  if (percTxt && (percentual === null || !(percentual >= 0))) return aviso("Digite um percentual válido, como 110.");
-  const periodicidade = $("inv-periodicidade").value;
   const { data, error } = await sb.from("investimentos")
-    .insert({
-      tipo: $("inv-tipo").value, indexador: $("inv-indexador").value, percentual, periodicidade,
-      rendimento_atualizado_em: periodicidade === "Dia" ? hojeISO() : null,
-      descricao: $("inv-desc").value.trim(), valor, user_id: usuario.id,
-    })
+    .insert({ tipo: $("inv-tipo").value, descricao: $("inv-desc").value.trim(), valor, user_id: usuario.id })
     .select().single();
   if (error) return aviso("Erro ao salvar: " + error.message);
   investimentos = [...investimentos, data];
   e.target.reset();
   desenharInvestimentosForcado();
 });
-
-// ---------- rendimento diário: investimentos "ao dia" compõem sozinhos a cada dia que passa ----------
-function diasEntre(deStr, paraStr) {
-  const de = new Date(deStr + "T00:00:00"), para = new Date(paraStr + "T00:00:00");
-  return Math.round((para - de) / 86400000);
-}
-async function aplicarRendimentosDiarios() {
-  const hoje = hojeISO();
-  const atualizacoes = [];
-  let ganhoTotal = 0;
-  for (const i of investimentos) {
-    if (i.periodicidade !== "Dia" || !(Number(i.percentual) > 0)) continue;
-    const desde = i.rendimento_atualizado_em || (i.created_at || "").slice(0, 10) || hoje;
-    const dias = diasEntre(desde, hoje);
-    if (dias <= 0) continue;
-    const novoValor = Number(i.valor) * Math.pow(1 + Number(i.percentual) / 100, dias);
-    ganhoTotal += novoValor - Number(i.valor);
-    atualizacoes.push({ id: i.id, valor: novoValor });
-  }
-  if (!atualizacoes.length) return;
-  for (const a of atualizacoes) {
-    const { data, error } = await sb.from("investimentos")
-      .update({ valor: a.valor, rendimento_atualizado_em: hoje, updated_at: new Date().toISOString() })
-      .eq("id", a.id).select().single();
-    if (!error) investimentos = investimentos.map((x) => (x.id === a.id ? data : x));
-  }
-  aviso(`Rendimento diário aplicado: +${fmt(ganhoTotal)} nos investimentos "ao dia".`, 5000);
-}
 
 // ---------- meta de investimentos (fica na tabela compartilhada "configuracoes") ----------
 function metaInvestimento() {
