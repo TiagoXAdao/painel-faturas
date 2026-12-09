@@ -171,3 +171,15 @@ alter table public.investimentos add column if not exists percentual numeric(6,2
 -- guarda até quando esse rendimento já foi aplicado, pra não contar o mesmo dia duas vezes.
 alter table public.investimentos add column if not exists periodicidade text not null default 'Ano';
 alter table public.investimentos add column if not exists rendimento_atualizado_em date;
+
+-- Financeiro passa a ser por usuário: cada conta (dono e convidados) só vê e edita as próprias linhas.
+-- As linhas que já existiam (cadastradas antes desta migração) ficam com o dono (tiagoaraujox@hotmail.com).
+alter table public.financeiro_itens add column if not exists user_id uuid default auth.uid();
+update public.financeiro_itens set user_id = '37197073-a07f-401e-b9f3-364485e4062a'::uuid where user_id is null;
+alter table public.financeiro_itens alter column user_id set not null;
+alter table public.financeiro_itens add constraint financeiro_itens_user_id_fkey foreign key (user_id) references auth.users(id);
+drop policy if exists "financeiro so do dono" on public.financeiro_itens;
+create policy "financeiro por usuario" on public.financeiro_itens for all to authenticated
+  using ((select public.eh_membro()) and user_id = auth.uid())
+  with check ((select public.eh_membro()) and user_id = auth.uid());
+-- eh_dono_financeiro() deixa de ser usada por qualquer policy; mantida apenas por compatibilidade.

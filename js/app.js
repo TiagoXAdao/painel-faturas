@@ -80,9 +80,9 @@ function mostrar(sessao) {
   if (carregado) { rotear(); return; }
   carregado = true;
   // Só contas autorizadas (tabela "membros") veem e importam as faturas compartilhadas.
-  Promise.all([sb.rpc("eh_membro"), sb.rpc("eh_dono_financeiro")]).then(([{ data: membro }, { data: dono }]) => {
-    donoFin = !!membro && !!dono;
-    $("menu-financeiro").hidden = !donoFin;
+  sb.rpc("eh_membro").then(({ data: membro }) => {
+    souMembro = !!membro;
+    $("menu-financeiro").hidden = !souMembro; // aba Financeiro: cada membro vê só os próprios dados (RLS)
     $("app").hidden = $("menu").hidden = $("importar").hidden = !membro;
     $("acesso-pessoas").hidden = !membro;
     $("tela-pendente").hidden = !!membro;
@@ -201,10 +201,10 @@ $("mudar-nome").addEventListener("click", async () => {
 
 // ---------- navegação ----------
 const VIEWS = ["dashboard", "faturas", "despesas", "relatorios", "cartoes", "contas", "investimentos", "financeiro"];
-let donoFin = false; // aba Financeiro: só a conta do dono (a trava de verdade está no banco, via RLS)
+let souMembro = false; // aba Financeiro: qualquer membro, mas só vê e edita os próprios dados (RLS no banco)
 function rotear() {
   const pedida = location.hash.slice(1);
-  const v = VIEWS.includes(pedida) && (pedida !== "financeiro" || donoFin) ? pedida : "dashboard";
+  const v = VIEWS.includes(pedida) && (pedida !== "financeiro" || souMembro) ? pedida : "dashboard";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== v));
   document.querySelectorAll("#menu a").forEach((a) => (a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("tooltip").hidden = true;
@@ -249,7 +249,8 @@ async function carregar() {
   if (!c.error) config = Object.fromEntries(c.data.map((r) => [r.chave, r.valor]));
   if (!si.error) simulacoes = si.data;
   if (!inv.error) { investimentos = inv.data; await aplicarRendimentosDiarios(); }
-  if (donoFin) {
+  if (souMembro) {
+    // RLS já restringe ao próprio usuário: cada conta só recebe as suas linhas.
     const fin = await sb.from("financeiro_itens").select("*").eq("ano", ANO_FIN).order("ordem");
     if (!fin.error) financeiro = fin.data;
   }
@@ -382,7 +383,7 @@ function desenhar() {
   if (v === "cartoes") desenharCartoes();
   if (v === "contas") desenharContas();
   if (v === "investimentos") desenharInvestimentos();
-  if (v === "financeiro" && donoFin) desenharFinanceiro();
+  if (v === "financeiro" && souMembro) desenharFinanceiro();
 }
 
 // ================= DASHBOARD =================
@@ -1229,6 +1230,7 @@ const MESES_FIN = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set"
 let financeiro = [];
 const somaV = (v) => v.reduce((t, x) => t + Number(x || 0), 0);
 const normalizaTxt = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+const pctSalario = (v, base) => (base > 0 ? `${(v / base * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : "—");
 function totaisFin() {
   const mes = (tipo) => MESES_FIN.map((_, i) => financeiro.filter((r) => r.tipo === tipo).reduce((t, r) => t + Number(r.valores[i] || 0), 0));
   const ent = mes("entrada"), des = mes("despesa");
@@ -1238,6 +1240,7 @@ function totaisFin() {
     .reduce((t, r) => t + Number(r.valores[i] || 0), 0));
   return { ent, des, sal: ent.map((e, i) => e - des[i]), salario };
 }
+function salarioAnualAtual() { return somaV(totaisFin().salario); }
 function graficoFin(t) {
   const W = 760, H = 270, m = { t: 14, r: 8, b: 28, l: 52 };
   const max = Math.max(...t.ent, ...t.des, 1), passo = Math.pow(10, Math.floor(Math.log10(max))) / (max / Math.pow(10, Math.floor(Math.log10(max))) > 5 ? 1 : 2);
@@ -1266,34 +1269,39 @@ function resumoFin() {
   $("fin-resumo").innerHTML = `<table class="fin-mini"><thead><tr><th>Mês</th><th class="num">Entr.</th><th class="num">Desp.</th><th class="num">Saldo</th></tr></thead><tbody>${
     t.ent.map((e, i) => `<tr><td>${MESES_FIN[i]}</td><td class="num">${fmtNum(e)}</td><td class="num">${fmtNum(t.des[i])}</td>${sal(t.sal[i])}</tr>`).join("")
   }<tr class="total"><td><b>Ano</b></td><td class="num"><b>${fmtNum(somaV(t.ent))}</b></td><td class="num"><b>${fmtNum(somaV(t.des))}</b></td>${sal(somaV(t.sal))}</tr></tbody></table>`;
-  const pct = (v, base) => (base > 0 ? `${(v / base * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : "—");
+  const salarioAno = somaV(t.salario);
   for (const tipo of ["entrada", "despesa"]) {
     const tot = $("fin-" + tipo + "s").querySelector("tfoot");
     if (!tot) continue;
     const v = tipo === "entrada" ? t.ent : t.des;
-    let linhas = `<tr><td><b>Total</b></td>${v.map((x) => `<td class="num"><b>${fmtNum(x)}</b></td>`).join("")}<td class="num"><b>${fmtNum(somaV(v))}</b></td><td></td></tr>`;
-    // "% do salário": quanto cada mês de despesas consumiu do salário daquele mês (linha "Salário" em Entradas).
-    if (tipo === "despesa") {
-      linhas += `<tr class="fin-pct"><td class="fin-nome sub">% do salário</td>${
-        v.map((x, i) => `<td class="num sub">${pct(x, t.salario[i])}</td>`).join("")
-      }<td class="num sub">${pct(somaV(v), somaV(t.salario))}</td><td></td></tr>`;
-    }
-    tot.innerHTML = linhas;
+    // % do salário: só faz sentido para Despesas (quanto cada categoria consome do salário no ano).
+    const colPctTotal = tipo === "despesa" ? `<td class="num"><b>${pctSalario(somaV(v), salarioAno)}</b></td>` : "";
+    tot.innerHTML = `<tr><td><b>Total</b></td>${v.map((x) => `<td class="num"><b>${fmtNum(x)}</b></td>`).join("")}<td class="num"><b>${fmtNum(somaV(v))}</b></td>${colPctTotal}<td></td></tr>`;
     $("fin-" + tipo + "s").querySelectorAll("[data-total-linha]").forEach((c) => {
       const r = financeiro.find((x) => x.id === c.dataset.totalLinha); if (r) c.textContent = fmtNum(somaV(r.valores));
     });
+    if (tipo === "despesa") {
+      $("fin-despesas").querySelectorAll("[data-pct-linha]").forEach((c) => {
+        const r = financeiro.find((x) => x.id === c.dataset.pctLinha); if (r) c.textContent = pctSalario(somaV(r.valores), salarioAno);
+      });
+    }
   }
 }
 function gradeFin(tipo) {
   const linhas = financeiro.filter((r) => r.tipo === tipo);
-  const corpo = linhas.map((r) => `<tr data-id="${r.id}"><td class="fin-nome"><input data-cat value="${esc(r.categoria)}" maxlength="60" aria-label="Nome"></td>${
+  const salarioAno = tipo === "despesa" ? salarioAnualAtual() : 0;
+  const corpo = linhas.map((r) => {
+    const colPct = tipo === "despesa" ? `<td class="num sub" data-pct-linha="${r.id}">${pctSalario(somaV(r.valores), salarioAno)}</td>` : "";
+    return `<tr data-id="${r.id}"><td class="fin-nome"><input data-cat value="${esc(r.categoria)}" maxlength="60" aria-label="Nome"></td>${
     r.valores.map((v, i) => {
       const pago = tipo === "despesa" && !!(r.pagos || [])[i];
       return `<td${tipo === "despesa" ? ` class="fin-c${pago ? " pago" : ""}${Number(v) ? "" : " zero"}"` : ""}><input class="fin-v" data-mes="${i}" value="${fmtNum(v)}" inputmode="decimal" aria-label="${MESES_FIN[i]}">${
         tipo === "despesa" ? `<input type="checkbox" class="fin-pago" data-pago="${i}"${pago ? " checked" : ""} title="Marcar como pago" aria-label="Pago em ${MESES_FIN[i]}">` : ""}</td>`;
     }).join("")
-  }<td class="num" data-total-linha="${r.id}">${fmtNum(somaV(r.valores))}</td><td><button class="icone-btn" data-fin-del="${r.id}" title="Excluir linha">${ICONE.excluir}</button></td></tr>`).join("");
-  $("fin-" + tipo + "s").innerHTML = `<table class="fin-grade"><thead><tr><th>Categoria</th>${MESES_FIN.map((m) => `<th class="num">${m}</th>`).join("")}<th class="num">Total</th><th></th></tr></thead><tbody>${corpo}</tbody><tfoot></tfoot></table>`;
+  }<td class="num" data-total-linha="${r.id}">${fmtNum(somaV(r.valores))}</td>${colPct}<td><button class="icone-btn" data-fin-del="${r.id}" title="Excluir linha">${ICONE.excluir}</button></td></tr>`;
+  }).join("");
+  const thPct = tipo === "despesa" ? `<th class="num">% salário</th>` : "";
+  $("fin-" + tipo + "s").innerHTML = `<table class="fin-grade"><thead><tr><th>Categoria</th>${MESES_FIN.map((m) => `<th class="num">${m}</th>`).join("")}<th class="num">Total</th>${thPct}<th></th></tr></thead><tbody>${corpo}</tbody><tfoot></tfoot></table>`;
 }
 function ligarGradeFin(tipo) {
   const box = $("fin-" + tipo + "s");
@@ -1352,7 +1360,7 @@ async function excluirFin(id) {
 }
 document.querySelectorAll("[data-fin-add]").forEach((b) => b.addEventListener("click", async () => {
   const tipo = b.dataset.finAdd, ordem = Math.max(0, ...financeiro.filter((r) => r.tipo === tipo).map((r) => r.ordem)) + 1;
-  const { data, error } = await sb.from("financeiro_itens").insert({ tipo, categoria: tipo === "entrada" ? "Nova entrada" : "Nova despesa", ordem, ano: ANO_FIN, valores: Array(12).fill(0), pagos: Array(12).fill(false) }).select().single();
+  const { data, error } = await sb.from("financeiro_itens").insert({ tipo, categoria: tipo === "entrada" ? "Nova entrada" : "Nova despesa", ordem, ano: ANO_FIN, valores: Array(12).fill(0), pagos: Array(12).fill(false), user_id: usuario.id }).select().single();
   if (error) return aviso("Erro: " + error.message);
   financeiro = [...financeiro, data];
   desenharFinanceiro(true);

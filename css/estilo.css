@@ -510,7 +510,6 @@ dialog label { display: block; font-size: 13px; font-weight: 600; color: var(--t
 .fin-grade input:hover { background: var(--cartao-2); }
 .fin-grade input:focus { outline: 2px solid var(--amarelo); background: var(--cartao); }
 .fin-grade tfoot td { border-top: 2px solid var(--linha); border-bottom: 0; }
-.fin-grade tfoot tr.fin-pct td { border-top: 0; padding-top: 2px; font-weight: 400; }
 tr.total td { border-top: 2px solid var(--linha); }
 .legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .fin-grade { table-layout: auto; }
