@@ -1228,10 +1228,15 @@ const ANO_FIN = 2027;
 const MESES_FIN = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 let financeiro = [];
 const somaV = (v) => v.reduce((t, x) => t + Number(x || 0), 0);
+const normalizaTxt = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 function totaisFin() {
   const mes = (tipo) => MESES_FIN.map((_, i) => financeiro.filter((r) => r.tipo === tipo).reduce((t, r) => t + Number(r.valores[i] || 0), 0));
   const ent = mes("entrada"), des = mes("despesa");
-  return { ent, des, sal: ent.map((e, i) => e - des[i]) };
+  // "% do salário" (quadro Despesas) usa a linha de Entradas cujo nome é "Salário".
+  const salario = MESES_FIN.map((_, i) => financeiro
+    .filter((r) => r.tipo === "entrada" && normalizaTxt(r.categoria) === "salario")
+    .reduce((t, r) => t + Number(r.valores[i] || 0), 0));
+  return { ent, des, sal: ent.map((e, i) => e - des[i]), salario };
 }
 function graficoFin(t) {
   const W = 760, H = 270, m = { t: 14, r: 8, b: 28, l: 52 };
@@ -1261,11 +1266,19 @@ function resumoFin() {
   $("fin-resumo").innerHTML = `<table class="fin-mini"><thead><tr><th>Mês</th><th class="num">Entr.</th><th class="num">Desp.</th><th class="num">Saldo</th></tr></thead><tbody>${
     t.ent.map((e, i) => `<tr><td>${MESES_FIN[i]}</td><td class="num">${fmtNum(e)}</td><td class="num">${fmtNum(t.des[i])}</td>${sal(t.sal[i])}</tr>`).join("")
   }<tr class="total"><td><b>Ano</b></td><td class="num"><b>${fmtNum(somaV(t.ent))}</b></td><td class="num"><b>${fmtNum(somaV(t.des))}</b></td>${sal(somaV(t.sal))}</tr></tbody></table>`;
+  const pct = (v, base) => (base > 0 ? `${(v / base * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : "—");
   for (const tipo of ["entrada", "despesa"]) {
     const tot = $("fin-" + tipo + "s").querySelector("tfoot");
     if (!tot) continue;
     const v = tipo === "entrada" ? t.ent : t.des;
-    tot.innerHTML = `<tr><td><b>Total</b></td>${v.map((x) => `<td class="num"><b>${fmtNum(x)}</b></td>`).join("")}<td class="num"><b>${fmtNum(somaV(v))}</b></td><td></td></tr>`;
+    let linhas = `<tr><td><b>Total</b></td>${v.map((x) => `<td class="num"><b>${fmtNum(x)}</b></td>`).join("")}<td class="num"><b>${fmtNum(somaV(v))}</b></td><td></td></tr>`;
+    // "% do salário": quanto cada mês de despesas consumiu do salário daquele mês (linha "Salário" em Entradas).
+    if (tipo === "despesa") {
+      linhas += `<tr class="fin-pct"><td class="fin-nome sub">% do salário</td>${
+        v.map((x, i) => `<td class="num sub">${pct(x, t.salario[i])}</td>`).join("")
+      }<td class="num sub">${pct(somaV(v), somaV(t.salario))}</td><td></td></tr>`;
+    }
+    tot.innerHTML = linhas;
     $("fin-" + tipo + "s").querySelectorAll("[data-total-linha]").forEach((c) => {
       const r = financeiro.find((x) => x.id === c.dataset.totalLinha); if (r) c.textContent = fmtNum(somaV(r.valores));
     });
