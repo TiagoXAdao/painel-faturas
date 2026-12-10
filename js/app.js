@@ -1188,6 +1188,8 @@ function totaisFin() {
   return { ent, des, sal: ent.map((e, i) => e - des[i]), salario };
 }
 function salarioAnualAtual() { return somaV(totaisFin().salario); }
+// % do salário de um mês para uma despesa; vazio quando a despesa do mês é zero (célula fica limpa).
+const pctMes = (v, base) => (Number(v) > 0 ? pctSalario(Number(v), base) : "");
 function graficoFin(t) {
   const W = 760, H = 270, m = { t: 14, r: 8, b: 28, l: 52 };
   const max = Math.max(...t.ent, ...t.des, 1), passo = Math.pow(10, Math.floor(Math.log10(max))) / (max / Math.pow(10, Math.floor(Math.log10(max))) > 5 ? 1 : 2);
@@ -1231,19 +1233,26 @@ function resumoFin() {
       $("fin-despesas").querySelectorAll("[data-pct-linha]").forEach((c) => {
         const r = financeiro.find((x) => x.id === c.dataset.pctLinha); if (r) c.textContent = pctSalario(somaV(r.valores), salarioAno);
       });
+      // % mês a mês: cada célula de despesa mostra quanto aquele valor pesa no salário do mesmo mês.
+      $("fin-despesas").querySelectorAll("[data-pct-mes]").forEach((c) => {
+        const r = financeiro.find((x) => x.id === c.closest("tr").dataset.id), i = +c.dataset.pctMes;
+        if (r) c.textContent = pctMes(r.valores[i], t.salario[i]);
+      });
     }
   }
 }
 function gradeFin(tipo) {
   const linhas = financeiro.filter((r) => r.tipo === tipo);
   const salarioAno = tipo === "despesa" ? salarioAnualAtual() : 0;
+  const salarioMes = tipo === "despesa" ? totaisFin().salario : [];
   const corpo = linhas.map((r) => {
     const colPct = tipo === "despesa" ? `<td class="num sub" data-pct-linha="${r.id}">${pctSalario(somaV(r.valores), salarioAno)}</td>` : "";
     return `<tr data-id="${r.id}"><td class="fin-nome"><input data-cat value="${esc(r.categoria)}" maxlength="60" aria-label="Nome"></td>${
     r.valores.map((v, i) => {
       const pago = tipo === "despesa" && !!(r.pagos || [])[i];
-      return `<td${tipo === "despesa" ? ` class="fin-c${pago ? " pago" : ""}${Number(v) ? "" : " zero"}"` : ""}><input class="fin-v" data-mes="${i}" value="${fmtNum(v)}" inputmode="decimal" aria-label="${MESES_FIN[i]}">${
-        tipo === "despesa" ? `<input type="checkbox" class="fin-pago" data-pago="${i}"${pago ? " checked" : ""} title="Marcar como pago" aria-label="Pago em ${MESES_FIN[i]}">` : ""}</td>`;
+      const campo = `<input class="fin-v" data-mes="${i}" value="${fmtNum(v)}" inputmode="decimal" aria-label="${MESES_FIN[i]}">`;
+      if (tipo !== "despesa") return `<td>${campo}</td>`;
+      return `<td class="fin-c${pago ? " pago" : ""}${Number(v) ? "" : " zero"}"><span class="fin-vw">${campo}<input type="checkbox" class="fin-pago" data-pago="${i}"${pago ? " checked" : ""} title="Marcar como pago" aria-label="Pago em ${MESES_FIN[i]}"></span><span class="fin-pm" data-pct-mes="${i}" title="% do salário de ${MESES_FIN[i]}">${pctMes(v, salarioMes[i])}</span></td>`;
     }).join("")
   }<td class="num" data-total-linha="${r.id}">${fmtNum(somaV(r.valores))}</td>${colPct}<td><button class="icone-btn" data-fin-del="${r.id}" title="Excluir linha">${ICONE.excluir}</button></td></tr>`;
   }).join("");
