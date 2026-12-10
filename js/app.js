@@ -1229,7 +1229,7 @@ function ligarPizza() {
     box.classList.add("tem-ativa");
     box.querySelectorAll("[data-i]").forEach((el) => el.classList.toggle("ativa", +el.dataset.i === i));
     const f = pizzaDados[i]; if (!f) return;
-    tip.innerHTML = `<div class="t-mes">${esc(f.nome)}</div><div class="t-linha"><span><i style="width:10px;height:10px;border-radius:3px;background:${f.cor};display:inline-block"></i> No ano</span><b>${fmt(f.v)}</b></div><div class="t-linha t-total"><span>Do salário</span><span>${f.pct}</span></div>`;
+    tip.innerHTML = `<div class="t-mes">${esc(f.nome)}</div><div class="t-linha"><span><i style="width:10px;height:10px;border-radius:3px;background:${f.cor};display:inline-block"></i> ${f.per}</span><b>${fmt(f.v)}</b></div><div class="t-linha t-total"><span>Do salário</span><span>${f.pct}</span></div>`;
     tip.hidden = false;
     const r = tip.getBoundingClientRect();
     let x = ev.clientX + 16, y = ev.clientY + 16;
@@ -1245,15 +1245,18 @@ function ligarPizza() {
   });
 }
 // Pizza: o salário do ano inteiro é 100%; cada fatia é uma despesa e, se sobrar, a fatia verde é o que não foi gasto.
+let pizzaMes = -1; // -1 = ano todo; 0..11 = só aquele mês
 function pizzaFin(t) {
-  const salario = somaV(t.salario);
-  const itens = financeiro.filter((r) => r.tipo === "despesa").map((r) => ({ nome: r.categoria || "Sem nome", v: somaV(r.valores) }))
+  const mes = pizzaMes, noAno = mes < 0, nomePeriodo = noAno ? "no ano" : `em ${MESES_LONGOS[mes]}`;
+  const salario = noAno ? somaV(t.salario) : t.salario[mes];
+  // a cor é a da posição da despesa na tabela, para não mudar de uma fatia para outra ao trocar de mês
+  const itens = financeiro.filter((r) => r.tipo === "despesa").map((r, i) => ({ nome: r.categoria || "Sem nome", v: noAno ? somaV(r.valores) : Number(r.valores[mes] || 0), cor: CORES_PIZZA[i % CORES_PIZZA.length] }))
     .filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
-  if (!(salario > 0)) return `<p class="sub">Cadastre uma linha chamada “Salário” em Entradas para ver quanto cada despesa consome dele.</p>`;
-  if (!itens.length) return `<p class="sub">Nenhuma despesa com valor ainda.</p>`;
+  if (!(salario > 0)) return `<p class="sub">${noAno ? "Cadastre uma linha chamada “Salário” em Entradas para ver quanto cada despesa consome dele." : `Não há salário cadastrado em ${MESES_LONGOS[mes]}.`}</p>`;
+  if (!itens.length) return `<p class="sub">Nenhuma despesa com valor ${nomePeriodo}.</p>`;
   const gasto = itens.reduce((s, x) => s + x.v, 0), sobra = salario - gasto;
-  const fatias = itens.map((x, i) => ({ ...x, cor: CORES_PIZZA[i % CORES_PIZZA.length] }));
-  if (sobra > 0) fatias.push({ nome: "Sobra do salário", v: sobra, cor: "#62b887" });
+  const fatias = itens.map((x) => ({ ...x, per: noAno ? "No ano" : `Em ${MESES_LONGOS[mes]}` }));
+  if (sobra > 0) fatias.push({ nome: "Sobra do salário", v: sobra, cor: "#62b887", per: noAno ? "No ano" : `Em ${MESES_LONGOS[mes]}` });
   const base = Math.max(salario, gasto), R = 100, C = 110, SALTO = 10;
   let ang = -Math.PI / 2, svg = "";
   fatias.forEach((f, i) => {
@@ -1268,12 +1271,15 @@ function pizzaFin(t) {
   });
   pizzaDados = fatias;
   const legenda = fatias.map((f, i) => `<li data-i="${i}"><i style="background:${f.cor}"></i><span class="nome">${esc(f.nome)}</span><span class="val">${fmt(f.v)}</span><b>${pctSalario(f.v, salario)}</b></li>`).join("");
-  const resumo = sobra < 0 ? `<p class="sub" style="color:var(--venc)">As despesas passam do salário em ${fmt(-sobra)} (${pctSalario(gasto, salario)} do salário).</p>` : `<p class="sub">Despesas consomem ${pctSalario(gasto, salario)} do salário (${fmt(gasto)} de ${fmt(salario)} no ano).</p>`;
+  const resumo = sobra < 0 ? `<p class="sub" style="color:var(--venc)">As despesas passam do salário ${nomePeriodo} em ${fmt(-sobra)} (${pctSalario(gasto, salario)} do salário).</p>` : `<p class="sub">Despesas consomem ${pctSalario(gasto, salario)} do salário (${fmt(gasto)} de ${fmt(salario)} ${nomePeriodo}).</p>`;
   return `<svg viewBox="-14 -14 ${2 * C + 28} ${2 * C + 28}" role="img" aria-label="Quanto cada despesa consome do salário" class="pizza-svg" overflow="visible">${svg}</svg><div class="pizza-leg">${resumo}<ul>${legenda}</ul></div>`;
 }
+function desenharPizza(t = totaisFin()) { $("fin-pizza").innerHTML = pizzaFin(t); ligarPizza(); }
+$("fin-pizza-mes").innerHTML = `<option value="-1">Ano todo</option>` + MESES_LONGOS.map((m, i) => `<option value="${i}">${m[0].toUpperCase() + m.slice(1)}</option>`).join("");
+$("fin-pizza-mes").addEventListener("change", (e) => { pizzaMes = +e.target.value; desenharPizza(); });
 function resumoFin() {
   const t = totaisFin();
-  $("fin-pizza").innerHTML = pizzaFin(t); ligarPizza();
+  desenharPizza(t);
   $("fin-kpis").innerHTML =
     kpi("Entradas no ano", fmt(somaV(t.ent)), `média ${fmt(somaV(t.ent) / 12)} por mês`, ICONE.carteira, "ic-ok") +
     kpi("Despesas no ano", fmt(somaV(t.des)), `média ${fmt(somaV(t.des) / 12)} por mês`, ICONE.carteira, "ic-venc") +

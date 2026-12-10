@@ -584,3 +584,4 @@ tr.total td { border-top: 2px solid var(--linha); }
 .fin-pizza li { cursor: pointer; transition: background .15s; }
 .fin-pizza li.ativa { background: var(--cartao-2); }
 .fin-pizza.tem-ativa li:not(.ativa) { opacity: .55; }
+#fin-pizza-mes { width: auto; min-width: 150px; margin: 0; flex: none; }
