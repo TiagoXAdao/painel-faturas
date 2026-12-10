@@ -435,7 +435,8 @@ function desenharKpis(d) {
     cardInvestido();
 }
 
-// Último cartão do dashboard: total investido, com a linha até a meta por trás do valor.
+// Último cartão do dashboard: total investido. Por trás do valor, a linha de hoje até a meta,
+// no estilo do gráfico de linha com grade e marcadores laranja, levemente transparente.
 function cardInvestido() {
   const total = investimentos.reduce((s, i) => s + Number(i.valor), 0);
   const m = metaInvestimento();
@@ -445,22 +446,27 @@ function cardInvestido() {
     const falta = Math.max(0, m.valor - total);
     det = falta > 0 ? `faltam ${fmt(falta)} até ${rotuloMes(m.dataAlvo.slice(0, 7), true)}` : "meta atingida 🎉";
     if (falta > 0 && meses > 0) {
-      // escala de 0 até a meta; um ponto por mês, do total de hoje até a meta na data-alvo
-      const W = 300, H = 100;
-      const pts = Array.from({ length: meses + 1 }, (_, k) => {
-        const v = total + (m.valor - total) * (k / meses);
-        return [(k / meses) * W, H - Math.min(Math.max(v, 0) / m.valor, 1) * H];
-      });
-      const linha = pts.map(([x, y], k) => `${k ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-      const area = `${linha} L${W},${H} L0,${H} Z`;
-      grafico = `<svg class="kpi-linha" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-        <defs><linearGradient id="kpi-inv-grad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
-        <path d="${area}" fill="url(#kpi-inv-grad)"/>
-        <path d="${linha}" fill="none" stroke="currentColor" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+      // viewBox 0-100: área do gráfico de 4 a 96 em x e de 6 a 94 em y (0 embaixo, meta em cima)
+      const X = (k) => 4 + (k / meses) * 92;
+      const Y = (v) => 94 - (Math.min(Math.max(v, 0) / m.valor, 1)) * 88;
+      const pts = Array.from({ length: meses + 1 }, (_, k) => [X(k), Y(total + (m.valor - total) * (k / meses))]);
+      const linha = pts.map(([x, y], k) => `${k ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+      const passo = Math.max(1, Math.round(meses / 6));
+      const marcas = pts.filter((_, k) => k % passo === 0 || k === meses)
+        .map(([x, y]) => `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="1.6"/>`).join("");
+      const grade = [...Array(11)].map((_, i) => `<line x1="${4 + i * 9.2}" y1="6" x2="${4 + i * 9.2}" y2="94"/>`).join("") +
+        [...Array(9)].map((_, i) => `<line x1="4" y1="${6 + i * 11}" x2="96" y2="${6 + i * 11}"/>`).join("");
+      const ticksX = [...Array(11)].map((_, i) => `<line x1="${4 + i * 9.2}" y1="94" x2="${4 + i * 9.2}" y2="97"/>`).join("");
+      const ticksY = [...Array(9)].map((_, i) => `<line x1="1" y1="${6 + i * 11}" x2="4" y2="${6 + i * 11}"/>`).join("");
+      grafico = `<svg class="kpi-linha" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <g class="kpi-grade">${grade}</g>
+        <g class="kpi-eixo">${ticksX}${ticksY}</g>
+        <path d="${linha}" fill="none" stroke="currentColor" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+        <g class="kpi-marcas" fill="currentColor">${marcas}</g></svg>`;
     }
   }
-  return `<div class="kpi kpi-investido" id="kpi-investido">${grafico}<div class="k-conteudo">
-    <div class="k-topo"><span class="k-icone ic-neutro"><svg viewBox="0 0 24 24">${ICONE.carteira}</svg></span><span class="k-rot">Total investido</span></div>
+  return `<div class="kpi kpi-investido destaque" id="kpi-investido">${grafico}<div class="k-conteudo">
+    <div class="k-topo"><span class="k-icone"><svg viewBox="0 0 24 24">${ICONE.carteira}</svg></span><span class="k-rot">Total investido</span></div>
     <div class="k-val">${fmt(total)}</div><div class="k-det">${det}</div></div></div>`;
 }
 
