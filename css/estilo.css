@@ -537,8 +537,6 @@ tr.total td { border-top: 2px solid var(--linha); }
 
 /* Despesas do Financeiro: marcador "pago" + célula em verde claro */
 .fin-grade td.fin-c { position: relative; border-radius: 10px; transition: background .15s; }
-.fin-grade .fin-vw { display: block; position: relative; }
-.fin-grade .fin-pm { display: block; min-height: 11px; padding: 0 5px 2px 0; text-align: right; font-size: 10px; line-height: 1.1; color: var(--tinta-3); font-variant-numeric: tabular-nums; }
 .fin-grade td.fin-c.pago { background: var(--ok-bg); }
 .fin-grade td.fin-c.pago input.fin-v { color: var(--ok); font-weight: 600; }
 .fin-grade td.fin-c.pago input.fin-v:hover { background: transparent; }
