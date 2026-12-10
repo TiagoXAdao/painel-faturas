@@ -200,25 +200,38 @@ async function lerExtratoAberto(pdf) {
     return { sec: secao(a), data_compra: `${a.s.slice(3, 5)}-${a.s.slice(0, 2)}`, descricao: desc, valor: valor ? brl(valor.s) : NaN, parcela, total_parcelas };
   });
   if (linhas.some((l) => !l.descricao || Number.isNaN(l.valor))) throw new Error("Não consegui ler todas as linhas do extrato em aberto.");
-  const vistas = new Set(), lancamentos = [];
+  // A lista aparece repetida no PDF. A cópia é reconhecida por data e valor (a descrição pode vir cortada
+  // quando a linha cai na quebra de página) e, entre as cópias, fica a de descrições mais completas.
+  const tam = (xs) => xs.reduce((t, l) => t + l.descricao.length, 0);
+  const copias = new Map();
   for (const sec of [...new Set(linhas.map((l) => l.sec))]) {
     const doSec = linhas.filter((l) => l.sec === sec).map(({ sec: _, ...l }) => l);
-    const assinatura = JSON.stringify(doSec);
-    if (vistas.has(assinatura)) continue; // lista repetida pelo app
-    vistas.add(assinatura);
-    lancamentos.push(...doSec);
+    const assinatura = JSON.stringify(doSec.map((l) => [l.data_compra, l.valor]));
+    if (!copias.has(assinatura) || tam(doSec) > tam(copias.get(assinatura))) copias.set(assinatura, doSec);
+  }
+  const lancamentos = [...copias.values()].flat();
+  // "PAGAMENTO RECEBIDO - OBRIGADO" é o pagamento da fatura anterior, não uma compra: sai da lista
+  // e vira pagamento_anterior_*, que é o que dá baixa na fatura do mês passado.
+  const dt = itens.map((i) => i.s).join(" ").match(/Data:\s*(\d{2})\/(\d{2})\/(\d{4})/);
+  let pagamento_anterior_em = null, pagamento_anterior_valor = null;
+  const pagos = lancamentos.filter((l) => /^PAGAMENTO RECEBIDO/i.test(l.descricao));
+  if (pagos.length) {
+    const [pm, pd] = pagos.map((l) => l.data_compra).sort().pop().split("-").map(Number);
+    const ano = dt ? (pm > +dt[2] ? +dt[3] - 1 : +dt[3]) : new Date().getFullYear();
+    pagamento_anterior_em = `${ano}-${String(pm).padStart(2, "0")}-${String(pd).padStart(2, "0")}`;
+    pagamento_anterior_valor = Math.round(pagos.reduce((t, l) => t + Math.abs(l.valor), 0) * 100) / 100;
+    lancamentos.splice(0, lancamentos.length, ...lancamentos.filter((l) => !pagos.includes(l)));
   }
   if (!lancamentos.length) throw new Error("Não encontrei lançamentos neste extrato em aberto.");
   const idTotal = itens.find((i) => /^Total da Fatura em Real/i.test(i.s));
   const tv = idTotal && itens.find((i) => i.x > 470 && Math.abs(i.y - idTotal.y) < 5 && /R\$/.test(i.s));
-  const dt = itens.map((i) => i.s).join(" ").match(/Data:\s*(\d{2})\/(\d{2})\/(\d{4})/);
   const soma = Math.round(lancamentos.reduce((t, l) => t + l.valor, 0) * 100) / 100;
   return {
     cartao: "bradesco", formato: "extrato_aberto", aberta: true,
     extrato_em: dt ? `${dt[3]}-${dt[2]}-${dt[1]}` : null,
     total_extrato: tv ? brl(tv.s.replace(/R\$\s*/, "")) : null,
     vencimento: null, mes_ref: null, total: null, soma_lancamentos: soma, soma_pdf: soma,
-    banco_proxima: null, banco_demais: null, proximo_fechamento: null, pagamento_anterior_em: null, pagamento_anterior_valor: null,
+    banco_proxima: null, banco_demais: null, proximo_fechamento: null, pagamento_anterior_em, pagamento_anterior_valor,
     lancamentos,
   };
 }

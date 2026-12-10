@@ -851,7 +851,7 @@ function completarExtratoAberto(r) {
   const chave = (t) => t.toLowerCase().replace(/[^a-z0-9*]/g, "");
   const parecidas = (a, b) => { a = chave(a); b = chave(b); return a.length >= 6 && b.length >= 6 && (a.includes(b) || b.includes(a)); };
   // parcelas que a fatura fechada já deixava previstas para este mês
-  const previstas = baseL.filter((l) => l.parcela && l.parcela < l.total_parcelas)
+  const previstas = baseL.filter((l) => l.parcela && l.parcela < l.total_parcelas && Number(l.valor) > 0) // estorno não gera parcela futura
     .map((l) => ({ data_compra: l.data_compra, descricao: l.descricao, valor: Number(l.valor), parcela: l.parcela + 1, total_parcelas: l.total_parcelas }));
   const usadas = new Set(), jaExistiam = [], novos = [];
   for (const x of r.lancamentos) {
