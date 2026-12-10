@@ -568,3 +568,13 @@ tr.total td { border-top: 2px solid var(--linha); }
 .menu-conta .mc-tema-opcoes button:hover { background: transparent; color: var(--tinta); }
 .menu-conta .mc-tema-opcoes button[aria-pressed="true"] { background: var(--realce); color: var(--realce-tinta); }
 .mc-tema-opcoes svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Pizza do Financeiro: despesas x salário */
+.fin-pizza { display: flex; flex-wrap: wrap; gap: 24px 32px; align-items: center; margin-top: 12px; }
+.fin-pizza .pizza-svg { width: 240px; max-width: 100%; height: auto; flex: none; }
+.fin-pizza .pizza-leg { flex: 1; min-width: 240px; }
+.fin-pizza ul { list-style: none; margin: 10px 0 0; padding: 0; }
+.fin-pizza li { display: grid; grid-template-columns: 12px 1fr auto 56px; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--linha); font-size: 13px; font-variant-numeric: tabular-nums; }
+.fin-pizza li i { width: 12px; height: 12px; border-radius: 4px; }
+.fin-pizza li .val { color: var(--tinta-2); }
+.fin-pizza li b { text-align: right; }

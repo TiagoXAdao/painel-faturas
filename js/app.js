@@ -77,7 +77,7 @@ function mostrar(sessao) {
     return;
   }
   atualizarSaudacao();
-  if (carregado) { rotear(); return; }
+  if (carregado) { const y = scrollY; rotear(); scrollTo({ top: y, behavior: "instant" }); return; } // renovar a sessão não pode jogar a tela para o topo
   carregado = true;
   // Só contas autorizadas (tabela "membros") veem e importam as faturas compartilhadas.
   sb.rpc("eh_membro").then(({ data: membro }) => {
@@ -199,6 +199,20 @@ $("mudar-nome").addEventListener("click", async () => {
   atualizarSaudacao();
 });
 
+// ---------- posição da rolagem: lembra onde você estava ao sair e voltar ----------
+try { history.scrollRestoration = "manual"; } catch {} // quem restaura somos nós (os dados chegam depois da página)
+let rolagens = {}, viewAtual = null, rolagemLiberada = false, tRolagem;
+try { rolagens = JSON.parse(sessionStorage.getItem("painel-rolagem") || "{}"); } catch {}
+function salvarRolagem() {
+  if (!rolagemLiberada || !viewAtual) return;
+  rolagens[viewAtual] = Math.round(scrollY);
+  try { sessionStorage.setItem("painel-rolagem", JSON.stringify(rolagens)); } catch {}
+}
+function restaurarRolagem() { scrollTo({ top: rolagens[viewAtual] || 0, behavior: "instant" }); }
+addEventListener("scroll", () => { clearTimeout(tRolagem); tRolagem = setTimeout(salvarRolagem, 100); }, { passive: true });
+addEventListener("pagehide", salvarRolagem);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") salvarRolagem(); });
+
 // ---------- navegação ----------
 const VIEWS = ["dashboard", "faturas", "despesas", "relatorios", "cartoes", "contas", "investimentos", "financeiro"];
 let souMembro = false; // aba Financeiro: qualquer membro, mas só vê e edita os próprios dados (RLS no banco)
@@ -207,12 +221,13 @@ function rotear() {
   const v = VIEWS.includes(pedida) && (pedida !== "financeiro" || souMembro) ? pedida : "dashboard";
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== v));
   document.querySelectorAll("#menu a").forEach((a) => (a.dataset.view === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  viewAtual = v;
   $("tooltip").hidden = true;
   $("filtro").hidden = v === "investimentos" || v === "financeiro"; // filtro por cartão não faz sentido nessas abas
   document.querySelector('#menu a[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
   if (usuario) desenhar();
 }
-addEventListener("hashchange", () => { rotear(); scrollTo({ top: 0, behavior: "smooth" }); });
+addEventListener("hashchange", () => { salvarRolagem(); rotear(); restaurarRolagem(); }); // cada aba volta para onde você parou
 
 // ---------- filtro por cartão ----------
 let filtro = "todos";
@@ -256,6 +271,7 @@ async function carregar() {
   }
   if (await conciliarPagamentos()) return carregar();
   desenhar();
+  if (!rolagemLiberada) { rolagemLiberada = true; restaurarRolagem(); } // 1ª carga: volta para onde estava
 }
 
 // Cada fatura traz o pagamento da anterior ("Pagamentos efetuados" no Itaú,
@@ -1204,8 +1220,35 @@ function graficoFin(t) {
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Entradas e despesas por mês" style="width:100%;height:auto;min-width:520px">${g}</svg>`;
 }
+const CORES_PIZZA = ["#257de0", "#f2a600", "#e4572e", "#17a398", "#9b5de5", "#d6336c", "#6c8a2b", "#00a6d6", "#b5651d", "#7a7f87"];
+// Pizza: o salário do ano inteiro é 100%; cada fatia é uma despesa e, se sobrar, a fatia verde é o que não foi gasto.
+function pizzaFin(t) {
+  const salario = somaV(t.salario);
+  const itens = financeiro.filter((r) => r.tipo === "despesa").map((r) => ({ nome: r.categoria || "Sem nome", v: somaV(r.valores) }))
+    .filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+  if (!(salario > 0)) return `<p class="sub">Cadastre uma linha chamada “Salário” em Entradas para ver quanto cada despesa consome dele.</p>`;
+  if (!itens.length) return `<p class="sub">Nenhuma despesa com valor ainda.</p>`;
+  const gasto = itens.reduce((s, x) => s + x.v, 0), sobra = salario - gasto;
+  const fatias = itens.map((x, i) => ({ ...x, cor: CORES_PIZZA[i % CORES_PIZZA.length] }));
+  if (sobra > 0) fatias.push({ nome: "Sobra do salário", v: sobra, cor: "#62b887" });
+  const base = Math.max(salario, gasto), R = 100, C = 110;
+  let ang = -Math.PI / 2, svg = "";
+  for (const f of fatias) {
+    const frac = f.v / base, fim = ang + frac * 2 * Math.PI, tip = `<title>${esc(f.nome)}: ${fmt(f.v)} (${pctSalario(f.v, salario)} do salário)</title>`;
+    if (frac > 0.9999) svg += `<circle cx="${C}" cy="${C}" r="${R}" fill="${f.cor}">${tip}</circle>`;
+    else {
+      const x1 = C + R * Math.cos(ang), y1 = C + R * Math.sin(ang), x2 = C + R * Math.cos(fim), y2 = C + R * Math.sin(fim);
+      svg += `<path d="M${C} ${C} L${x1.toFixed(2)} ${y1.toFixed(2)} A${R} ${R} 0 ${frac > 0.5 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z" fill="${f.cor}" stroke="var(--cartao)" stroke-width="2">${tip}</path>`;
+    }
+    ang = fim;
+  }
+  const legenda = fatias.map((f) => `<li><i style="background:${f.cor}"></i><span class="nome">${esc(f.nome)}</span><span class="val">${fmt(f.v)}</span><b>${pctSalario(f.v, salario)}</b></li>`).join("");
+  const resumo = sobra < 0 ? `<p class="sub" style="color:var(--venc)">As despesas passam do salário em ${fmt(-sobra)} (${pctSalario(gasto, salario)} do salário).</p>` : `<p class="sub">Despesas consomem ${pctSalario(gasto, salario)} do salário (${fmt(gasto)} de ${fmt(salario)} no ano).</p>`;
+  return `<svg viewBox="0 0 ${2 * C} ${2 * C}" role="img" aria-label="Quanto cada despesa consome do salário" class="pizza-svg">${svg}</svg><div class="pizza-leg">${resumo}<ul>${legenda}</ul></div>`;
+}
 function resumoFin() {
   const t = totaisFin();
+  $("fin-pizza").innerHTML = pizzaFin(t);
   $("fin-kpis").innerHTML =
     kpi("Entradas no ano", fmt(somaV(t.ent)), `média ${fmt(somaV(t.ent) / 12)} por mês`, ICONE.carteira, "ic-ok") +
     kpi("Despesas no ano", fmt(somaV(t.des)), `média ${fmt(somaV(t.des) / 12)} por mês`, ICONE.carteira, "ic-venc") +
