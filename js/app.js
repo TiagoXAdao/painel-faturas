@@ -427,12 +427,41 @@ function desenharKpis(d) {
   const fechas = d.abertas.filter((a) => a.mes === d.ref && a.fecha).map((a) => `${d.cs.length > 1 ? CARTOES[a.cartao].nome + " " : ""}fecha ${dataBR(a.fecha).slice(0, 5)}`);
   const valorPend = d.faturas.filter((f) => !["paga", "aberta"].includes(statusFatura(f))).reduce((s, f) => s + Number(f.total), 0);
   $("kpis").innerHTML =
-    kpi("Faturas cadastradas", d.faturas.length, `${new Set(d.faturas.map((f) => f.cartao)).size} cartão(ões)`, ICONE.doc, "ic-neutro") +
     kpi("Faturas pagas", n("paga"), n("paga") ? "em dia" : "marque em Minhas faturas", ICONE.check, "ic-ok") +
     kpi("Faturas pendentes", n("pendente"), n("pendente") ? `${fmt(valorPend)} em aberto` : "nada em aberto", ICONE.relogio, "ic-pend") +
     kpi("Faturas vencidas", n("vencida"), n("vencida") ? "atenção ao pagamento" : "nenhuma vencida", ICONE.alerta, "ic-venc") +
     kpi(d.ref ? `Fatura em aberto · ${rotuloMes(d.ref, true)}` : "Fatura em aberto", fmt(d.refMes.total),
-      [porCartao.join(" · ") || "nenhuma parcela lançada ainda", fechas.join(" · ")].filter(Boolean).join("<br>"), ICONE.carteira, "", "destaque");
+      [porCartao.join(" · ") || "nenhuma parcela lançada ainda", fechas.join(" · ")].filter(Boolean).join("<br>"), ICONE.carteira, "", "destaque") +
+    cardInvestido();
+}
+
+// Último cartão do dashboard: total investido, com a linha até a meta por trás do valor.
+function cardInvestido() {
+  const total = investimentos.reduce((s, i) => s + Number(i.valor), 0);
+  const m = metaInvestimento();
+  const meses = m ? mesesEntre(hojeISO(), m.dataAlvo) : 0;
+  let grafico = "", det = "defina uma meta em Investimentos para ver o caminho";
+  if (m) {
+    const falta = Math.max(0, m.valor - total);
+    det = falta > 0 ? `faltam ${fmt(falta)} até ${rotuloMes(m.dataAlvo.slice(0, 7), true)}` : "meta atingida 🎉";
+    if (falta > 0 && meses > 0) {
+      // escala de 0 até a meta; um ponto por mês, do total de hoje até a meta na data-alvo
+      const W = 300, H = 100;
+      const pts = Array.from({ length: meses + 1 }, (_, k) => {
+        const v = total + (m.valor - total) * (k / meses);
+        return [(k / meses) * W, H - Math.min(Math.max(v, 0) / m.valor, 1) * H];
+      });
+      const linha = pts.map(([x, y], k) => `${k ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+      const area = `${linha} L${W},${H} L0,${H} Z`;
+      grafico = `<svg class="kpi-linha" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="kpi-inv-grad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+        <path d="${area}" fill="url(#kpi-inv-grad)"/>
+        <path d="${linha}" fill="none" stroke="currentColor" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+    }
+  }
+  return `<div class="kpi kpi-investido" id="kpi-investido">${grafico}<div class="k-conteudo">
+    <div class="k-topo"><span class="k-icone ic-neutro"><svg viewBox="0 0 24 24">${ICONE.carteira}</svg></span><span class="k-rot">Total investido</span></div>
+    <div class="k-val">${fmt(total)}</div><div class="k-det">${det}</div></div></div>`;
 }
 
 function desenharLegenda(cs) {
@@ -1136,6 +1165,8 @@ function mesesEntre(hojeStr, alvoStr) {
   return meses;
 }
 function desenharMetaInvestimentos() {
+  const dash = $("kpi-investido");
+  if (dash) dash.outerHTML = cardInvestido();
   const box = $("meta-inv-kpis");
   if (!box) return;
   const m = metaInvestimento();
