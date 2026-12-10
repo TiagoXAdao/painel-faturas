@@ -1221,6 +1221,29 @@ function graficoFin(t) {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Entradas e despesas por mês" style="width:100%;height:auto;min-width:520px">${g}</svg>`;
 }
 const CORES_PIZZA = ["#257de0", "#f2a600", "#e4572e", "#17a398", "#9b5de5", "#d6336c", "#6c8a2b", "#00a6d6", "#b5651d", "#7a7f87"];
+let pizzaDados = [];
+// Interatividade da pizza: a fatia sob o mouse salta para fora, as outras apagam um pouco e o balão explica o que ela é.
+function ligarPizza() {
+  const box = $("fin-pizza"), tip = $("tooltip");
+  const ativar = (i, ev) => {
+    box.classList.add("tem-ativa");
+    box.querySelectorAll("[data-i]").forEach((el) => el.classList.toggle("ativa", +el.dataset.i === i));
+    const f = pizzaDados[i]; if (!f) return;
+    tip.innerHTML = `<div class="t-mes">${esc(f.nome)}</div><div class="t-linha"><span><i style="width:10px;height:10px;border-radius:3px;background:${f.cor};display:inline-block"></i> No ano</span><b>${fmt(f.v)}</b></div><div class="t-linha t-total"><span>Do salário</span><span>${f.pct}</span></div>`;
+    tip.hidden = false;
+    const r = tip.getBoundingClientRect();
+    let x = ev.clientX + 16, y = ev.clientY + 16;
+    if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 16;
+    if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 16;
+    tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, y) + "px";
+  };
+  const limpar = () => { box.classList.remove("tem-ativa"); box.querySelectorAll(".ativa").forEach((el) => el.classList.remove("ativa")); tip.hidden = true; };
+  box.querySelectorAll("[data-i]").forEach((el) => {
+    el.addEventListener("mousemove", (ev) => ativar(+el.dataset.i, ev));
+    el.addEventListener("click", (ev) => ativar(+el.dataset.i, ev)); // toque no celular
+    el.addEventListener("mouseleave", limpar);
+  });
+}
 // Pizza: o salário do ano inteiro é 100%; cada fatia é uma despesa e, se sobrar, a fatia verde é o que não foi gasto.
 function pizzaFin(t) {
   const salario = somaV(t.salario);
@@ -1231,24 +1254,26 @@ function pizzaFin(t) {
   const gasto = itens.reduce((s, x) => s + x.v, 0), sobra = salario - gasto;
   const fatias = itens.map((x, i) => ({ ...x, cor: CORES_PIZZA[i % CORES_PIZZA.length] }));
   if (sobra > 0) fatias.push({ nome: "Sobra do salário", v: sobra, cor: "#62b887" });
-  const base = Math.max(salario, gasto), R = 100, C = 110;
+  const base = Math.max(salario, gasto), R = 100, C = 110, SALTO = 10;
   let ang = -Math.PI / 2, svg = "";
-  for (const f of fatias) {
-    const frac = f.v / base, fim = ang + frac * 2 * Math.PI, tip = `<title>${esc(f.nome)}: ${fmt(f.v)} (${pctSalario(f.v, salario)} do salário)</title>`;
-    if (frac > 0.9999) svg += `<circle cx="${C}" cy="${C}" r="${R}" fill="${f.cor}">${tip}</circle>`;
-    else {
-      const x1 = C + R * Math.cos(ang), y1 = C + R * Math.sin(ang), x2 = C + R * Math.cos(fim), y2 = C + R * Math.sin(fim);
-      svg += `<path d="M${C} ${C} L${x1.toFixed(2)} ${y1.toFixed(2)} A${R} ${R} 0 ${frac > 0.5 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z" fill="${f.cor}" stroke="var(--cartao)" stroke-width="2">${tip}</path>`;
-    }
+  fatias.forEach((f, i) => {
+    f.pct = pctSalario(f.v, salario);
+    const frac = f.v / base, fim = ang + frac * 2 * Math.PI, meio = frac > 0.9999 ? -Math.PI / 2 : (ang + fim) / 2;
+    const forma = frac > 0.9999
+      ? `<circle cx="${C}" cy="${C}" r="${R}" fill="${f.cor}"/>`
+      : `<path d="M${C} ${C} L${(C + R * Math.cos(ang)).toFixed(2)} ${(C + R * Math.sin(ang)).toFixed(2)} A${R} ${R} 0 ${frac > 0.5 ? 1 : 0} 1 ${(C + R * Math.cos(fim)).toFixed(2)} ${(C + R * Math.sin(fim)).toFixed(2)} Z" fill="${f.cor}" stroke="var(--cartao)" stroke-width="2"/>`;
+    // --dx/--dy: para onde a fatia "salta" (para fora, na direção do meio dela)
+    svg += `<g class="fatia" data-i="${i}" style="--dx:${(SALTO * Math.cos(meio)).toFixed(2)}px;--dy:${(SALTO * Math.sin(meio)).toFixed(2)}px">${forma}</g>`;
     ang = fim;
-  }
-  const legenda = fatias.map((f) => `<li><i style="background:${f.cor}"></i><span class="nome">${esc(f.nome)}</span><span class="val">${fmt(f.v)}</span><b>${pctSalario(f.v, salario)}</b></li>`).join("");
+  });
+  pizzaDados = fatias;
+  const legenda = fatias.map((f, i) => `<li data-i="${i}"><i style="background:${f.cor}"></i><span class="nome">${esc(f.nome)}</span><span class="val">${fmt(f.v)}</span><b>${pctSalario(f.v, salario)}</b></li>`).join("");
   const resumo = sobra < 0 ? `<p class="sub" style="color:var(--venc)">As despesas passam do salário em ${fmt(-sobra)} (${pctSalario(gasto, salario)} do salário).</p>` : `<p class="sub">Despesas consomem ${pctSalario(gasto, salario)} do salário (${fmt(gasto)} de ${fmt(salario)} no ano).</p>`;
-  return `<svg viewBox="0 0 ${2 * C} ${2 * C}" role="img" aria-label="Quanto cada despesa consome do salário" class="pizza-svg">${svg}</svg><div class="pizza-leg">${resumo}<ul>${legenda}</ul></div>`;
+  return `<svg viewBox="-14 -14 ${2 * C + 28} ${2 * C + 28}" role="img" aria-label="Quanto cada despesa consome do salário" class="pizza-svg" overflow="visible">${svg}</svg><div class="pizza-leg">${resumo}<ul>${legenda}</ul></div>`;
 }
 function resumoFin() {
   const t = totaisFin();
-  $("fin-pizza").innerHTML = pizzaFin(t);
+  $("fin-pizza").innerHTML = pizzaFin(t); ligarPizza();
   $("fin-kpis").innerHTML =
     kpi("Entradas no ano", fmt(somaV(t.ent)), `média ${fmt(somaV(t.ent) / 12)} por mês`, ICONE.carteira, "ic-ok") +
     kpi("Despesas no ano", fmt(somaV(t.des)), `média ${fmt(somaV(t.des) / 12)} por mês`, ICONE.carteira, "ic-venc") +

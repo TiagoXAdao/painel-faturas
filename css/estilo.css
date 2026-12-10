@@ -578,3 +578,9 @@ tr.total td { border-top: 2px solid var(--linha); }
 .fin-pizza li i { width: 12px; height: 12px; border-radius: 4px; }
 .fin-pizza li .val { color: var(--tinta-2); }
 .fin-pizza li b { text-align: right; }
+.fin-pizza .fatia { cursor: pointer; transition: transform .18s ease, opacity .18s ease, filter .18s ease; }
+.fin-pizza.tem-ativa .fatia:not(.ativa) { opacity: .4; }
+.fin-pizza .fatia.ativa { transform: translate(var(--dx), var(--dy)); filter: drop-shadow(0 4px 6px rgba(0,0,0,.3)); }
+.fin-pizza li { cursor: pointer; transition: background .15s; }
+.fin-pizza li.ativa { background: var(--cartao-2); }
+.fin-pizza.tem-ativa li:not(.ativa) { opacity: .55; }
