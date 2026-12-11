@@ -598,4 +598,4 @@ tr.total td { border-top: 2px solid var(--linha); }
 /* Fatura em aberto: a imagem da nota fica sombreada atrás dos números */
 .kpi-fundo { position: relative; overflow: hidden; }
 .kpi-fundo > :not(.kpi-fundo-img) { position: relative; z-index: 1; }
-.kpi-fundo .kpi-fundo-img { position: absolute; right: -14px; bottom: -14px; width: 62%; height: auto; opacity: .16; pointer-events: none; z-index: 0; }
+.kpi-fundo .kpi-fundo-img { position: absolute; right: -14px; bottom: -14px; width: 62%; height: auto; opacity: .08; pointer-events: none; z-index: 0; }
