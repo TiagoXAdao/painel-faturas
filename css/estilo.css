@@ -586,11 +586,11 @@ tr.total td { border-top: 2px solid var(--linha); }
 .fin-pizza.tem-ativa li:not(.ativa) { opacity: .55; }
 #fin-pizza-mes { width: auto; min-width: 150px; margin: 0; flex: none; }
 
-/* Total investido no dashboard: mesma cor do cartão em aberto; o gráfico fica atrás, bem claro */
-.kpi-investido { position: relative; overflow: hidden; }
-.kpi-investido .k-conteudo { position: relative; z-index: 1; }
-.kpi-investido .kpi-linha { position: absolute; inset: 0; width: 100%; height: 100%; color: #f97316; pointer-events: none; z-index: 0; opacity: .35; }
-.kpi-investido .kpi-grade line { stroke: #9ca3af; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .35; }
-.kpi-investido .kpi-eixo line { stroke: #f97316; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.kpi-investido .kpi-linha path { stroke-width: 3; }
-.kpi-investido .kpi-marcas circle { vector-effect: non-scaling-stroke; }
+/* Fatura em aberto no dashboard: a linha da meta fica atrás dos números, bem clara */
+.kpi-fundo { position: relative; overflow: hidden; }
+.kpi-fundo > :not(.kpi-linha) { position: relative; z-index: 1; }
+.kpi-fundo .kpi-linha { position: absolute; inset: 0; width: 100%; height: 100%; color: #f97316; pointer-events: none; z-index: 0; opacity: .35; }
+.kpi-fundo .kpi-grade line { stroke: #9ca3af; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .35; }
+.kpi-fundo .kpi-eixo line { stroke: #f97316; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.kpi-fundo .kpi-linha path { stroke-width: 3; }
+.kpi-fundo .kpi-marcas circle { vector-effect: non-scaling-stroke; }
