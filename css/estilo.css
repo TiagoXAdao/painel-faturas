@@ -595,5 +595,7 @@ tr.total td { border-top: 2px solid var(--linha); }
 .kpi-investido .kpi-linha path { stroke-width: 3; }
 .kpi-investido .kpi-marcas circle { vector-effect: non-scaling-stroke; }
 
-/* ícone de fatura (imagem) no lugar do ícone padrão do cartão Fatura em aberto */
-.kpi .k-img { width: 40px; height: 40px; flex: none; display: block; }
+/* Fatura em aberto: a imagem da nota fica sombreada atrás dos números */
+.kpi-fundo { position: relative; overflow: hidden; }
+.kpi-fundo > :not(.kpi-fundo-img) { position: relative; z-index: 1; }
+.kpi-fundo .kpi-fundo-img { position: absolute; right: -14px; bottom: -14px; width: 62%; height: auto; opacity: .16; pointer-events: none; z-index: 0; }

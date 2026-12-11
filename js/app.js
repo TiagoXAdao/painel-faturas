@@ -432,7 +432,8 @@ function desenharKpis(d) {
     kpi("Faturas vencidas", n("vencida"), n("vencida") ? "atenção ao pagamento" : "nenhuma vencida", ICONE.alerta, "ic-venc") +
     kpi(d.ref ? `Fatura em aberto · ${rotuloMes(d.ref, true)}` : "Fatura em aberto", fmt(d.refMes.total),
       [porCartao.join(" · ") || "nenhuma parcela lançada ainda", fechas.join(" · ")].filter(Boolean).join("<br>"), ICONE.carteira, "", "destaque")
-      .replace(/<span class="k-icone[^"]*">.*?<\/span>/, '<img class="k-img" src="img/icone-fatura.png" alt="" aria-hidden="true">') +
+      // a imagem da nota fica sombreada por trás dos números (ver CSS .kpi-fundo)
+      .replace(/^<div class="kpi destaque">/, '<div class="kpi destaque kpi-fundo"><img class="kpi-fundo-img" src="img/icone-fatura.png" alt="" aria-hidden="true">') +
     cardInvestido();
 }
 
