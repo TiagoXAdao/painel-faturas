@@ -640,7 +640,7 @@ function desenharCategorias(d) {
   const ids = new Set(d.faturas.filter((f) => f.mes_ref === d.ref).map((f) => f.id));
   const reais = d.lancamentos.filter((l) => ids.has(l.fatura_id));
   // fatura em aberto ainda não tem PDF: usa as parcelas que já caem nela
-  const cats = somarCategorias(reais.length ? reais : d.refMes.parcelas);
+  const cats = somarCategorias(reais.length ? reais : d.refMes.parcelas).sort((a, b) => b.valor - a.valor); // da maior para a menor
   $("cat-sub").textContent = d.ref ? (reais.length ? `Faturas de ${rotuloMes(d.ref, true)}` : `Fatura em aberto de ${rotuloMes(d.ref, true)} · parcelas já lançadas`) : "";
   if (!cats.length) { $("categorias").innerHTML = `<p class="vazio">Sem lançamentos.</p>`; return; }
   const total = cats.reduce((s, c) => s + c.valor, 0);
