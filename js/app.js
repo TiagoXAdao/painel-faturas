@@ -432,6 +432,7 @@ function desenharKpis(d) {
   // o gráfico da meta fica por trás dos números da caixa Fatura em aberto
   const aberta = kpi(d.ref ? `Fatura em aberto · ${rotuloMes(d.ref, true)}` : "Fatura em aberto", fmt(d.refMes.total),
     [porCartao.join(" · ") || "nenhuma parcela lançada ainda", fechas.join(" · ")].filter(Boolean).join("<br>"), ICONE.carteira, "", "destaque")
+    .replace(/<span class="k-icone[^"]*">.*?<\/span>/, '<img class="k-img" src="img/icone-fatura.png" alt="" aria-hidden="true">')
     .replace(/^<div class="kpi destaque">/, (t) => t.replace('"kpi destaque"', '"kpi destaque kpi-fundo"') + graficoMeta(investidoTotal()));
   $("kpis").innerHTML =
     kpi("Faturas pagas", n("paga"), n("paga") ? "em dia" : "marque em Minhas faturas", ICONE.check, "ic-ok") +

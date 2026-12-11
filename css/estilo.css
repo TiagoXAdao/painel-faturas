@@ -594,3 +594,6 @@ tr.total td { border-top: 2px solid var(--linha); }
 .kpi-fundo .kpi-eixo line { stroke: #f97316; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .kpi-fundo .kpi-linha path { stroke-width: 3; }
 .kpi-fundo .kpi-marcas circle { vector-effect: non-scaling-stroke; }
+
+/* ícone de fatura (imagem) no lugar do ícone padrão do cartão Fatura em aberto */
+.kpi .k-img { width: 40px; height: 40px; flex: none; display: block; }
