@@ -554,6 +554,14 @@ function desenharGrafico(meses, box) {
   });
 }
 
+// Melhor dia pra comprar no cartão: o dia seguinte ao fechamento do ciclo em aberto, pois a compra
+// só entra na fatura do mês seguinte a esse, dando o maior prazo possível até o vencimento.
+function melhorDiaCompra(fecha) {
+  if (!fecha) return null;
+  const [a, m, d] = fecha.split("-").map(Number);
+  const prox = new Date(a, m - 1, d + 1);
+  return `${String(prox.getDate()).padStart(2, "0")}/${String(prox.getMonth() + 1).padStart(2, "0")}`;
+}
 function desenharResumo(d) {
   const futuros = d.futuros;
   const prox = futuros[0];
@@ -561,6 +569,7 @@ function desenharResumo(d) {
   const porCartao = d.cs.map((c) => ({ c, v: futuros.reduce((s, m) => s + (m.cartoes[c]?.valor || 0), 0) }));
   const tot = porCartao.reduce((s, x) => s + x.v, 0) || 1;
   const fim = futuros.length ? futuros[futuros.length - 1].mes : null;
+  const diasCompra = d.cs.map((c) => ({ c, dia: melhorDiaCompra(d.abertas.find((a) => a.cartao === c)?.fecha) })).filter((x) => x.dia);
   $("resumo").innerHTML = `<span class="resumo-deco"></span>
     <div class="resumo-rot">Resumo financeiro · já comprometido</div>
     <div class="resumo-val">${fmt(comprometido)}</div>
@@ -570,7 +579,9 @@ function desenharResumo(d) {
       <div class="resumo-linha"><span>Última parcela</span><b>${fim ? rotuloMes(fim, true) : "—"}</b></div>
     </div>
     ${comprometido ? `<div class="resumo-barra">${porCartao.filter((x) => x.v).map((x) => `<i style="width:${(x.v / tot) * 100}%;background:${cor(x.c)}" title="${CARTOES[x.c].nome} ${fmt(x.v)}"></i>`).join("")}</div>
-    <div class="resumo-linhas">${porCartao.filter((x) => x.v).map((x) => `<div class="resumo-linha"><span>${logo(x.c, "p")} ${CARTOES[x.c].nome}</span><b>${fmt(x.v)}</b></div>`).join("")}</div>` : ""}`;
+    <div class="resumo-linhas">${porCartao.filter((x) => x.v).map((x) => `<div class="resumo-linha"><span>${logo(x.c, "p")} ${CARTOES[x.c].nome}</span><b>${fmt(x.v)}</b></div>`).join("")}</div>` : ""}
+    ${diasCompra.length ? `<div class="resumo-sep"></div>
+    <div class="resumo-linhas">${diasCompra.map((x) => `<div class="resumo-linha"><span>${logo(x.c, "p")} Melhor dia de compra</span><b>${x.dia}</b></div>`).join("")}</div>` : ""}`;
 }
 
 // ---------- calendário ----------

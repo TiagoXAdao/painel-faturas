@@ -239,6 +239,7 @@ input:focus, select:focus { outline: none; border-color: var(--tinta); backgroun
 .resumo-linha b { font-weight: 700; }
 .resumo-barra { display: flex; height: 8px; border-radius: 99px; overflow: hidden; gap: 2px; margin: 16px 0 4px; background: var(--escuro-2); }
 .resumo-barra i { display: block; height: 100%; }
+.resumo-sep { height: 1px; background: var(--escuro-2); margin: 16px 0; }
 .resumo-deco { position: absolute; right: -40px; top: -40px; width: 140px; height: 140px; border-radius: 50%; border: 22px solid rgba(244, 220, 114, .12); }
 
 /* ============ Logos ============ */
