@@ -1023,15 +1023,16 @@ function tabelaSimulacao(itens) {
 function desenharContas() {
   const el = $("lista-sim");
   if (!simulacoes.length) { el.innerHTML = `<div class="cartao vazio"><p class="sub">Nenhuma compra simulada ainda. Preencha o formulário acima para ver como ela pesaria nas próximas faturas.</p></div>`; return; }
-  const ativas = simulacoes.filter((s) => !s.desistiu_em);
+  const ativas = simulacoes.filter((s) => !s.desistiu_em && !s.comprado_em);
   const desistidas = simulacoes.filter((s) => s.desistiu_em);
+  const compradas = simulacoes.filter((s) => s.comprado_em).sort((a, b) => b.comprado_em.localeCompare(a.comprado_em));
   const economizado = desistidas.reduce((t, s) => t + Number(s.valor), 0);
   const cards = ativas.map((s) => {
     const ps = parcelasDaSimulacao(s), p1 = ps[0];
     return `<article class="cartao sim">
       <header><div class="sim-id">${logo(s.cartao, "g")}<div><b>${esc(s.descricao)}</b>
         <div class="sub">${fmt(s.valor)} em ${s.parcelas}x de ${fmt(p1.valor)} · ${CARTOES[s.cartao].nome} · de ${rotuloMes(ps[0].mes, true)} a ${rotuloMes(ps[ps.length - 1].mes, true)}</div></div></div>
-        <div class="sim-acoes"><button class="icone-btn" data-sim-editar="${s.id}" title="Editar">${ICONE.editar}</button><button class="btn claro desistir" data-sim-desistir="${s.id}">Desistir da compra</button></div></header>
+        <div class="sim-acoes"><button class="icone-btn" data-sim-editar="${s.id}" title="Editar">${ICONE.editar}</button><button class="btn claro comprado" data-sim-comprado="${s.id}">Comprado</button><button class="btn claro desistir" data-sim-desistir="${s.id}">Desistir da compra</button></div></header>
       ${tabelaSimulacao([s])}
     </article>`;
   }).join("");
@@ -1044,16 +1045,26 @@ function desenharContas() {
       <ul class="pb-lista">${desistidas.map((s) => `<li><span>${esc(s.descricao)} <span class="sub">· ${s.parcelas}x · ${CARTOES[s.cartao].nome}</span></span><b>${fmt(s.valor)}</b>
         <button class="link-btn" data-sim-reconsiderar="${s.id}">reconsiderar</button>
         <button class="icone-btn perigo pequeno" data-sim-excluir="${s.id}" title="Excluir" aria-label="Excluir ${esc(s.descricao)}">${ICONE.excluir}</button></li>`).join("")}</ul></div></article>` : "";
-  el.innerHTML = parabens + junto + cards;
+  const historico = compradas.length ? `<article class="cartao historico">
+      <div class="pb-icone" aria-hidden="true">🛍️</div>
+      <div><b>Histórico de compras</b>
+      <div class="sub">${compradas.length === 1 ? "1 compra feita" : `${compradas.length} compras feitas`} · mais recente primeiro</div>
+      <ul class="pb-lista">${compradas.map((s) => `<li><span>${esc(s.descricao)} <span class="sub">· ${s.parcelas}x · ${CARTOES[s.cartao].nome} · comprado em ${new Date(s.comprado_em).toLocaleDateString("pt-BR")}</span></span><b>${fmt(s.valor)}</b>
+        <button class="link-btn" data-sim-desfazer-compra="${s.id}">desfazer</button>
+        <button class="icone-btn perigo pequeno" data-sim-excluir="${s.id}" title="Excluir" aria-label="Excluir ${esc(s.descricao)}">${ICONE.excluir}</button></li>`).join("")}</ul></div></article>` : "";
+  el.innerHTML = parabens + historico + junto + cards;
   el.querySelectorAll("[data-sim-editar]").forEach((b) => b.addEventListener("click", () => editarSim(b.dataset.simEditar)));
   el.querySelectorAll("[data-sim-desistir]").forEach((b) => b.addEventListener("click", () => desistirSim(b.dataset.simDesistir, true)));
   el.querySelectorAll("[data-sim-reconsiderar]").forEach((b) => b.addEventListener("click", () => desistirSim(b.dataset.simReconsiderar, false)));
+  el.querySelectorAll("[data-sim-comprado]").forEach((b) => b.addEventListener("click", () => marcarCompradaSim(b.dataset.simComprado, true)));
+  el.querySelectorAll("[data-sim-desfazer-compra]").forEach((b) => b.addEventListener("click", () => marcarCompradaSim(b.dataset.simDesfazerCompra, false)));
   el.querySelectorAll("[data-sim-excluir]").forEach((b) => b.addEventListener("click", () => excluirSim(b.dataset.simExcluir)));
 }
-// Exclui de vez uma compra em que você já desistiu (ela deixa de contar no "você economizou").
+// Exclui de vez uma compra do histórico (desistida ou comprada).
 async function excluirSim(id) {
   const sim = simulacoes.find((x) => x.id === id); if (!sim) return;
-  if (!confirm(`Excluir "${sim.descricao}" de vez? Ela deixa de contar no valor que você economizou.`)) return;
+  const aviso2 = sim.desistiu_em ? "Ela deixa de contar no valor que você economizou." : "Ela sai do histórico de compras.";
+  if (!confirm(`Excluir "${sim.descricao}" de vez? ${aviso2}`)) return;
   const { error } = await sb.from("simulacoes").delete().eq("id", id);
   if (error) return aviso("Erro ao excluir: " + error.message);
   simulacoes = simulacoes.filter((x) => x.id !== id);
@@ -1082,6 +1093,17 @@ async function desistirSim(id, desistir) {
   simulacoes = simulacoes.map((x) => (x.id === id ? data : x));
   if (simEditando === id) limparFormSim();
   if (desistir) aviso(`Parabéns! Você economizou ${fmt(sim.valor)}.`, 4500);
+  desenhar();
+}
+// Marca (ou desfaz) a compra como feita: ela sai da lista ativa e vai para o Histórico, mais recente primeiro.
+async function marcarCompradaSim(id, comprada) {
+  const sim = simulacoes.find((x) => x.id === id); if (!sim) return;
+  if (comprada && !confirm(`Marcar "${sim.descricao}" como comprada? Ela vai para o histórico.`)) return;
+  const { data, error } = await sb.from("simulacoes").update({ comprado_em: comprada ? new Date().toISOString() : null }).eq("id", id).select().single();
+  if (error) return aviso("Erro: " + error.message);
+  simulacoes = simulacoes.map((x) => (x.id === id ? data : x));
+  if (simEditando === id) limparFormSim();
+  if (comprada) aviso(`"${sim.descricao}" marcada como comprada.`);
   desenhar();
 }
 $("sim-cancelar").addEventListener("click", limparFormSim);

@@ -133,6 +133,9 @@ grant select, insert, update, delete on public.simulacoes, public.investimentos,
 -- Contas a pensar: compra desistida (mostra "quanto você economizou")
 alter table public.simulacoes add column if not exists desistiu_em timestamptz;
 
+-- Desejo: compra marcada como comprada (vai para o histórico, mais recente primeiro)
+alter table public.simulacoes add column if not exists comprado_em timestamptz;
+
 -- Financeiro (orçamento mensal): SOMENTE o e-mail do dono. A trava é a policy; a aba do painel só esconde o menu.
 create or replace function public.eh_dono_financeiro()
 returns boolean language sql stable security definer set search_path = ''

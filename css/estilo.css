@@ -27,6 +27,7 @@
   /* extras (existem para o tema escuro poder trocá-los) */
   --realce: var(--escuro); --realce-tinta: #fff;   /* botão/aba ativa */
   --info: #1c5cb5; --info-bg: #e3effd;
+  --info-borda: #bcd6f7; --info-forte: #184c93;
   --ok-borda: #b9e2c8; --ok-solido: #157a3b; --ok-forte: #14653a;
   --venc-solido: #b3261e;
   --sobre-amarelo: #1f1d24;
@@ -56,6 +57,7 @@
   --sombra-hover: 0 2px 4px rgba(0, 0, 0, .4), 0 14px 32px rgba(0, 0, 0, .4);
   --realce: #f4dc72; --realce-tinta: #1f1d24;
   --info: #7db4ff; --info-bg: #1b2c45;
+  --info-borda: #35527f; --info-forte: #a9ccff;
   --ok-borda: #2b6a43; --ok-solido: #2fa862; --ok-forte: #7fe0a2;
   --venc-solido: #d6453b;
   --cal-fora: #55525e; --hover-suave: #34323d; --moldura-sombra: rgba(0, 0, 0, .55);
@@ -479,11 +481,14 @@ dialog label { display: block; font-size: 13px; font-weight: 600; color: var(--t
 @media (max-width: 900px) { .menu a { padding: 8px 10px; font-size: 12.5px; gap: 5px; } }
 @media (max-width: 720px) { .menu { border-radius: 22px; } .menu a { padding: 7px 9px; font-size: 12px; } .menu a svg { display: none; } }
 
-.btn.desistir { padding: 8px 14px; font-size: 13px; }
+.btn.desistir, .btn.comprado { padding: 8px 14px; font-size: 13px; }
 .sim-acoes { align-items: center; }
 .parabens { display: flex; gap: 16px; align-items: flex-start; background: var(--ok-bg); border: 1px solid var(--ok-borda); margin-bottom: 18px; }
 .parabens > .pb-icone { font-size: 34px; line-height: 1; }
 .parabens b { color: var(--ok-forte); font-size: 18px; }
+.historico { display: flex; gap: 16px; align-items: flex-start; background: var(--info-bg); border: 1px solid var(--info-borda); margin-bottom: 18px; }
+.historico > .pb-icone { font-size: 34px; line-height: 1; }
+.historico b { color: var(--info-forte); font-size: 18px; }
 .pb-lista { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
 .pb-lista li { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; font-size: 14px; }
 .pb-lista li > span:first-child { flex: 1; min-width: 160px; }
