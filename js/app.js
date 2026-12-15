@@ -411,7 +411,6 @@ function desenharDashboard(d) {
   desenharCalendario(d);
   desenharCategorias(d);
   desenharProximas(d);
-  desenharPagamentos(d);
   desenharParcelasResumo(d.parcelasAtivas);
 }
 
@@ -685,19 +684,6 @@ function desenharProximas(d) {
   }).join("") : `<p class="vazio">Nada a vencer.</p>`;
 }
 
-function desenharPagamentos(d) {
-  const total = d.faturas.length;
-  const pagas = d.faturas.filter((f) => f.pago_em).sort((a, b) => b.pago_em.localeCompare(a.pago_em));
-  const pct = total ? Math.round((pagas.length / total) * 100) : 0;
-  const R = 34, C = 2 * Math.PI * R;
-  $("pagamentos").innerHTML = `<div class="anel-wrap">
-      <svg class="anel" viewBox="0 0 86 86" role="img" aria-label="${pct}% das faturas pagas">
-        <circle cx="43" cy="43" r="${R}" fill="none" stroke="var(--cartao-2)" stroke-width="10"/>
-        <circle cx="43" cy="43" r="${R}" fill="none" stroke="var(--ok)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(pct / 100) * C} ${C}" transform="rotate(-90 43 43)"/>
-        <text x="43" y="49" text-anchor="middle" font-size="17" font-weight="800" fill="var(--tinta)">${pct}%</text></svg>
-      <div><div class="i-tit">${pagas.length} de ${total} faturas pagas</div><div class="sub">Marque como paga em “Minhas faturas”.</div></div></div>
-    ${pagas.length ? pagas.slice(0, 3).map((f) => `<div class="item">${logo(f.cartao)}<div class="i-txt"><div class="i-tit">${CARTOES[f.cartao].nome} · ${rotuloMes(f.mes_ref)}</div><div class="i-sub">Pago em ${dataBR(f.pago_em)}</div></div><div class="i-val">${fmt(f.total)}</div></div>`).join("") : `<p class="sub" style="margin-top:12px">Nenhum pagamento registrado ainda.</p>`}`;
-}
 
 function anelMini(p, total, c) {
   const R = 15, C = 2 * Math.PI * R, f = p / total;

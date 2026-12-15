@@ -227,11 +227,8 @@ input:focus, select:focus { outline: none; border-color: var(--tinta); backgroun
 .grade-a { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 18px; align-items: start; }
 .coluna-esq, .coluna-dir { min-width: 0; }
 .grade-b { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
-.grade-c { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; margin-top: 18px; }
-.grade-c > .cartao { min-width: 0; display: flex; flex-direction: column; }
-.grade-c > .cartao > #pagamentos, .grade-c > .cartao > #parcelas-resumo { flex: 1; align-content: start; }
 @media (max-width: 1080px) { .grade-a { grid-template-columns: 1fr; } .coluna-dir { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; } .coluna-dir .escuro { grid-column: 1 / -1; } }
-@media (max-width: 720px) { .coluna-dir, .grade-b { display: block; } .grade-c { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .coluna-dir, .grade-b { display: block; } }
 
 /* ============ Resumo (cartão escuro) ============ */
 .resumo-rot { font-size: 13px; color: #b9b5c0; }
@@ -322,10 +319,6 @@ input:focus, select:focus { outline: none; border-color: var(--tinta); backgroun
 .status.aberta { background: var(--info-bg); color: var(--info); }
 .status.pendente { background: var(--pend-bg); color: var(--pend); }
 .status.vencida { background: var(--venc-bg); color: var(--venc); }
-
-.anel-wrap { display: flex; align-items: center; gap: 16px; padding-bottom: 14px; margin-bottom: 4px; border-bottom: 1px solid var(--linha); }
-.anel { width: 86px; height: 86px; flex: none; }
-.anel text { font-family: inherit; }
 
 /* Parcelamentos (resumo em cards) */
 .parcelas-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
