@@ -31,6 +31,18 @@
   --ok-borda: #b9e2c8; --ok-solido: #157a3b; --ok-forte: #14653a;
   --venc-solido: #b3261e;
   --sobre-amarelo: #1f1d24;
+  --investido: linear-gradient(112deg, #74d8de 0%, #7fe4ba 27%, #88eb9f 48%, #b1f293 73%, #d3f887 100%);
+  --investido-tinta: #0b0f0c; --investido-tinta-2: #1c2a20; --investido-traco: #4d5c1c;
+  /* vidro líquido (barra do topo) */
+  --vidro: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .16) 45%, rgba(255, 255, 255, .30));
+  --vidro-luz: saturate(1.7) contrast(.5) brightness(1.31);   /* clareia o que passa atrás: o texto do menu continua legível */
+  --vidro-borda: rgba(255, 255, 255, .75);
+  --vidro-brilho: inset 0 1.5px 1px rgba(255, 255, 255, .95), inset 1.5px 0 1px rgba(255, 255, 255, .5), inset 0 -1.5px 1px rgba(255, 255, 255, .55), inset 0 -10px 18px -12px rgba(70, 120, 160, .28);
+  --vidro-sombra: 0 1px 2px rgba(31, 29, 36, .06), 0 12px 32px rgba(50, 60, 80, .14);
+  --vidro-gota: linear-gradient(180deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, .45));
+  --vidro-tinta: #2b2833;
+  --vidro-conta: rgba(255, 255, 255, .74);
+  --agua-1: rgba(120, 190, 235, .30); --agua-2: rgba(244, 220, 114, .38); --agua-3: rgba(140, 220, 175, .30);
   --cal-fora: #cbc6bb; --hover-suave: #f1ede4; --moldura-sombra: rgba(70, 55, 20, .10);
 }
 
@@ -60,6 +72,15 @@
   --info-borda: #35527f; --info-forte: #a9ccff;
   --ok-borda: #2b6a43; --ok-solido: #2fa862; --ok-forte: #7fe0a2;
   --venc-solido: #d6453b;
+  --vidro: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .04) 45%, rgba(255, 255, 255, .09));
+  --vidro-luz: saturate(1.5) contrast(.7) brightness(.45);
+  --vidro-borda: rgba(255, 255, 255, .18);
+  --vidro-brilho: inset 0 1.5px 1px rgba(255, 255, 255, .32), inset 1.5px 0 1px rgba(255, 255, 255, .12), inset 0 -1.5px 1px rgba(255, 255, 255, .12);
+  --vidro-sombra: 0 1px 2px rgba(0, 0, 0, .4), 0 14px 34px rgba(0, 0, 0, .42);
+  --vidro-gota: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .12));
+  --vidro-tinta: #d3cfdb;
+  --vidro-conta: rgba(38, 37, 45, .78);
+  --agua-1: rgba(70, 140, 200, .24); --agua-2: rgba(244, 220, 114, .10); --agua-3: rgba(70, 180, 120, .16);
   --cal-fora: #55525e; --hover-suave: #34323d; --moldura-sombra: rgba(0, 0, 0, .55);
 }
 
@@ -588,12 +609,15 @@ tr.total td { border-top: 2px solid var(--linha); }
 .fin-pizza.tem-ativa li:not(.ativa) { opacity: .55; }
 #fin-pizza-mes { width: auto; min-width: 150px; margin: 0; flex: none; }
 
-/* Total investido no dashboard: mesma cor do cartão em aberto; o gráfico fica atrás, bem claro */
+/* Total investido no dashboard: degradê do azul-água ao verde-limão; o gráfico fica atrás, bem claro */
 .kpi-investido { position: relative; overflow: hidden; }
+.kpi.kpi-investido { background: var(--investido); color: var(--investido-tinta); }
+.kpi.kpi-investido .k-rot, .kpi.kpi-investido .k-det { color: var(--investido-tinta-2); }
+.kpi.kpi-investido .k-icone { background: var(--investido-tinta); color: #fff; }
 .kpi-investido .k-conteudo { position: relative; z-index: 1; }
-.kpi-investido .kpi-linha { position: absolute; inset: 0; width: 100%; height: 100%; color: #f97316; pointer-events: none; z-index: 0; opacity: .35; }
-.kpi-investido .kpi-grade line { stroke: #9ca3af; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .35; }
-.kpi-investido .kpi-eixo line { stroke: #f97316; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.kpi-investido .kpi-linha { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--investido-traco); pointer-events: none; z-index: 0; opacity: .35; }
+.kpi-investido .kpi-grade line { stroke: var(--investido-traco); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .35; }
+.kpi-investido .kpi-eixo line { stroke: var(--investido-traco); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .kpi-investido .kpi-linha path { stroke-width: 3; }
 .kpi-investido .kpi-marcas circle { vector-effect: non-scaling-stroke; }
 
@@ -601,3 +625,42 @@ tr.total td { border-top: 2px solid var(--linha); }
 .kpi-fundo { position: relative; overflow: hidden; }
 .kpi-fundo > :not(.kpi-fundo-img) { position: relative; z-index: 1; }
 .kpi-fundo .kpi-fundo-img { position: absolute; right: -14px; bottom: -14px; width: 62%; height: auto; opacity: .08; pointer-events: none; z-index: 0; }
+
+/* ============ Vidro líquido: barra do topo transparente, como água ============ */
+/* manchas suaves de cor atrás da barra, para a transparência aparecer mesmo no topo da página */
+.moldura { background-image:
+  radial-gradient(520px 240px at 14% 0, var(--agua-1), transparent 72%),
+  radial-gradient(560px 220px at 52% 0, var(--agua-2), transparent 72%),
+  radial-gradient(520px 240px at 88% 0, var(--agua-3), transparent 72%);
+  background-repeat: no-repeat; }
+.topo { position: sticky; top: 12px; z-index: 20; margin: 0 -10px 26px; padding: 9px 12px; }
+/* o vidro fica no ::before: assim o menu da conta, dentro da barra, também pode desfocar a página */
+.topo::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 32px;
+  background: var(--vidro); border: 1px solid var(--vidro-borda);
+  box-shadow: var(--vidro-brilho), var(--vidro-sombra);
+  -webkit-backdrop-filter: blur(9px) var(--vidro-luz); backdrop-filter: blur(9px) var(--vidro-luz);
+}
+/* ondulação da água: só onde o navegador aceita filtro SVG no fundo (Chrome, Edge) */
+.agua .topo::before { backdrop-filter: blur(5px) url(#agua) var(--vidro-luz); }
+
+.topo .menu { background: none; box-shadow: none; padding: 0; }
+.topo .menu a { color: var(--vidro-tinta); border: 1px solid transparent; transition: background .25s, color .2s, box-shadow .25s; }
+.topo .menu a:hover { color: var(--tinta); background: rgba(255, 255, 255, .22); }
+:root .topo .menu a[aria-current="page"] {
+  background: var(--vidro-gota); color: var(--tinta); border-color: var(--vidro-borda);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .5), 0 3px 10px rgba(31, 29, 36, .13);
+}
+:root .topo .menu a[aria-current="page"] svg { stroke: currentColor; }
+:root[data-tema="dark"] .topo .menu a:hover:not([aria-current]) { background: rgba(255, 255, 255, .09); }
+.menu-conta {
+  top: calc(100% + 8px); background: var(--vidro-conta); border: 1px solid var(--vidro-borda); border-radius: 22px;
+  -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
+}
+/* celular: logo e botões sobem com a página; só as abas ficam presas no topo */
+@media (max-width: 660px) { .topo { margin: 0 -8px 20px; padding: 8px 10px; gap: 8px 12px; top: -50px; } .topo::before { border-radius: 26px; } .topo .menu a { padding: 6px 9px; } }
+/* quem pede menos transparência no sistema recebe a barra sólida */
+@media (prefers-reduced-transparency: reduce) {
+  .topo::before, .menu-conta { background: var(--cartao); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .agua .topo::before { backdrop-filter: none; }
+}
