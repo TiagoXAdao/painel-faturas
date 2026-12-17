@@ -248,7 +248,6 @@ input:focus, select:focus { outline: none; border-color: var(--tinta); backgroun
 /* ============ Resumo: cartões empilhados + total no vidro ============ */
 #resumo { padding: 20px 16px 16px; }   /* fundo: o mesmo das outras caixas, nos dois temas */
 .rc-cab { font-size: 15px; font-weight: 600; padding: 0 6px; margin-bottom: 18px; }
-.rc-cab sup { font-size: 11px; color: var(--tinta-2); margin-left: 2px; }
 .rc-pilha { position: relative; }
 .rc-cartao {
   display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; color: #fff;

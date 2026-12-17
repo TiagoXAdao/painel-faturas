@@ -614,7 +614,7 @@ function desenharResumo(d) {
   const linha = (icone, tit, sub, val) => `<div class="rc-item"><span class="rc-ic">${icone}</span><div class="rc-txt"><b>${tit}</b><small>${sub}</small></div><span class="rc-v">${val}</span></div>`;
   const svg = (x) => `<svg viewBox="0 0 24 24" aria-hidden="true">${x}</svg>`;
   const dias = (sel ? [sel] : d.cs).map((c) => ({ c, dia: melhorDiaCompra(d.abertas.find((a) => a.cartao === c)?.fecha) })).filter((x) => x.dia);
-  $("resumo").innerHTML = `<div class="rc-cab">Resumo financeiro · já comprometido <sup>${n}</sup></div>
+  $("resumo").innerHTML = `<div class="rc-cab">Resumo financeiro · já comprometido</div>
     <div class="rc-pilha">
       ${porCartao.map((x, i) => {
         const fin = finalCartao(x.c);
