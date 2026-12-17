@@ -623,6 +623,14 @@ tr.total td { border-top: 2px solid var(--linha); }
 .mc-tema-opcoes svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Pizza do Financeiro: despesas x salário */
+.fin-vela { cursor: pointer; }
+.fin-vela path { transition: opacity .18s; }
+#fin-grafico svg:has(.fin-vela.ativa) .fin-vela:not(.ativa) path { opacity: .35; }
+.tooltip .t-tipo { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 800; }
+.tooltip .t-tipo i { width: 10px; height: 10px; border-radius: 3px; }
+.tooltip .t-tipo + .t-mes { font-weight: 500; color: #b9b5c0; }
+.tooltip .t-linha .t-nome { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tooltip .t-linha b { white-space: nowrap; }
 .fin-pizza { display: flex; flex-wrap: wrap; gap: 24px 32px; align-items: center; margin-top: 12px; }
 .fin-pizza .pizza-svg { width: 240px; max-width: 100%; height: auto; flex: none; }
 .fin-pizza .pizza-leg { flex: 1; min-width: 240px; }

@@ -1326,6 +1326,7 @@ function totaisFin() {
   return { ent, des, sal: ent.map((e, i) => e - des[i]), salario };
 }
 function salarioAnualAtual() { return somaV(totaisFin().salario); }
+const COR_ENT = "#257de0", COR_DES = "#f2a600";
 function graficoFin(t) {
   const W = 760, H = 270, m = { t: 14, r: 8, b: 28, l: 52 };
   const max = Math.max(...t.ent, ...t.des, 1), passo = Math.pow(10, Math.floor(Math.log10(max))) / (max / Math.pow(10, Math.floor(Math.log10(max))) > 5 ? 1 : 2);
@@ -1335,12 +1336,48 @@ function graficoFin(t) {
   let g = "";
   for (let v = 0; v <= topo + 1; v += passo) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--linha)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--tinta-3)">${fmtCurto(v)}</text>`;
   t.ent.forEach((e, i) => {
-    const x0 = m.l + i * larg, bw = Math.min(16, larg * .32), cx = x0 + larg / 2;
-    const barra = (v, x, cor, rot) => v > 0 ? `<rect x="${x}" y="${y(v)}" width="${bw}" height="${y(0) - y(v)}" rx="4" fill="${cor}"><title>${MESES_FIN[i]} · ${rot}: ${fmt(v)}</title></rect>` : "";
-    g += barra(e, cx - bw - 1, "#257de0", "Entradas") + barra(t.des[i], cx + 1, "#f2a600", "Despesas");
+    const x0 = m.l + i * larg, bw = Math.min(10, larg * .2), cx = x0 + larg / 2;
+    // cada vela tem uma área de mouse maior que ela (metade da coluna do mês), para ser fácil de acertar
+    const barra = (v, x, cor, tipo, xa) => {
+      if (!(v > 0)) return "";
+      const h = Math.max(2, y(0) - y(v)), r = Math.min(bw / 2, h);
+      return `<g class="fin-vela" data-mes="${i}" data-tipo="${tipo}" role="img" aria-label="${tipo === "entrada" ? "Entrada" : "Despesa"}, ${MESES_LONGOS[i]}: ${fmt(v)}"><rect x="${xa}" y="${m.t}" width="${larg / 2}" height="${y(0) - m.t}" fill="transparent"/><path d="M${x},${y(0)} v${-(h - r)} a${r},${r} 0 0 1 ${r},${-r} h${bw - 2 * r} a${r},${r} 0 0 1 ${r},${r} v${h - r} Z" fill="${cor}"/></g>`;
+    };
+    g += barra(e, cx - bw - 2, COR_ENT, "entrada", x0) + barra(t.des[i], cx + 2, COR_DES, "despesa", cx);
     g += `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--tinta-3)">${MESES_FIN[i]}</text>`;
   });
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Entradas e despesas por mês" style="width:100%;height:auto;min-width:520px">${g}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Entradas e despesas por mês" style="width:100%;height:auto;min-width:520px">${g}</svg>`;
+}
+// Encosta o balão no cursor, sem deixar sair da tela.
+function balaoNoCursor(tip, ev) {
+  const r = tip.getBoundingClientRect();
+  let x = ev.clientX + 16, y = ev.clientY + 16;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 16;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 16;
+  tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, y) + "px";
+}
+// Ao passar o mouse (ou tocar) numa vela: diz se é entrada ou despesa, o total do mês e o que compõe esse total.
+function ligarGraficoFin(t) {
+  const box = $("fin-grafico"), tip = $("tooltip");
+  const limpar = () => { tip.hidden = true; box.querySelectorAll(".fin-vela.ativa").forEach((x) => x.classList.remove("ativa")); };
+  box.querySelectorAll(".fin-vela").forEach((g) => {
+    const i = +g.dataset.mes, tipo = g.dataset.tipo, ent = tipo === "entrada";
+    const ativar = (ev) => {
+      if (!g.classList.contains("ativa")) {
+        limpar();
+        g.classList.add("ativa");
+        const itens = financeiro.filter((r) => r.tipo === tipo && Number(r.valores[i]) > 0).map((r) => ({ nome: r.categoria || "Sem nome", v: Number(r.valores[i]) })).sort((a, b) => b.v - a.v);
+        const vis = itens.length > 6 ? itens.slice(0, 5) : itens, resto = itens.slice(vis.length);
+        if (resto.length) vis.push({ nome: `Outras ${resto.length}`, v: somaV(resto.map((x) => x.v)) });
+        tip.innerHTML = `<div class="t-tipo"><i style="background:${ent ? COR_ENT : COR_DES}"></i>${ent ? "Entrada" : "Despesa"}</div><div class="t-mes">${MESES_LONGOS[i]} de ${ANO_FIN}</div>${vis.map((x) => `<div class="t-linha"><span class="t-nome">${esc(x.nome)}</span><b>${fmt(x.v)}</b></div>`).join("")}<div class="t-linha t-total"><span>${ent ? "Total de entradas" : "Total de despesas"}</span><b>${fmt((ent ? t.ent : t.des)[i])}</b></div>`;
+        tip.hidden = false;
+      }
+      balaoNoCursor(tip, ev);
+    };
+    g.addEventListener("mousemove", ativar);
+    g.addEventListener("click", ativar);
+    g.addEventListener("mouseleave", limpar);
+  });
 }
 const CORES_PIZZA = ["#257de0", "#f2a600", "#e4572e", "#17a398", "#9b5de5", "#d6336c", "#6c8a2b", "#00a6d6", "#b5651d", "#7a7f87"];
 let pizzaDados = [];
@@ -1353,11 +1390,7 @@ function ligarPizza() {
     const f = pizzaDados[i]; if (!f) return;
     tip.innerHTML = `<div class="t-mes">${esc(f.nome)}</div><div class="t-linha"><span><i style="width:10px;height:10px;border-radius:3px;background:${f.cor};display:inline-block"></i> ${f.per}</span><b>${fmt(f.v)}</b></div><div class="t-linha t-total"><span>Do salário</span><span>${f.pct}</span></div>`;
     tip.hidden = false;
-    const r = tip.getBoundingClientRect();
-    let x = ev.clientX + 16, y = ev.clientY + 16;
-    if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 16;
-    if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 16;
-    tip.style.left = Math.max(8, x) + "px"; tip.style.top = Math.max(8, y) + "px";
+    balaoNoCursor(tip, ev);
   };
   const limpar = () => { box.classList.remove("tem-ativa"); box.querySelectorAll(".ativa").forEach((el) => el.classList.remove("ativa")); tip.hidden = true; };
   box.querySelectorAll("[data-i]").forEach((el) => {
@@ -1406,8 +1439,9 @@ function resumoFin() {
     kpi("Entradas no ano", fmt(somaV(t.ent)), `média ${fmt(somaV(t.ent) / 12)} por mês`, ICONE.carteira, "ic-ok") +
     kpi("Despesas no ano", fmt(somaV(t.des)), `média ${fmt(somaV(t.des) / 12)} por mês`, ICONE.carteira, "ic-venc") +
     kpi("Saldo do ano", fmt(somaV(t.sal)), `${t.sal.filter((x) => x < 0).length ? t.sal.filter((x) => x < 0).length + " mês(es) no vermelho" : "nenhum mês no vermelho"}`, ICONE.check, "ic-pend", "destaque");
-  $("fin-legenda").innerHTML = `<span><i style="background:#257de0"></i>Entradas</span><span><i style="background:#f2a600"></i>Despesas</span>`;
+  $("fin-legenda").innerHTML = `<span><i style="background:${COR_ENT}"></i>Entradas</span><span><i style="background:${COR_DES}"></i>Despesas</span>`;
   $("fin-grafico").innerHTML = graficoFin(t);
+  ligarGraficoFin(t);
   const sal = (v) => `<td class="num" style="color:${v < 0 ? "var(--venc)" : "inherit"}"><b>${fmtNum(v)}</b></td>`;
   $("fin-resumo").innerHTML = `<table class="fin-mini"><thead><tr><th>Mês</th><th class="num">Entr.</th><th class="num">Desp.</th><th class="num">Saldo</th></tr></thead><tbody>${
     t.ent.map((e, i) => `<tr><td>${MESES_FIN[i]}</td><td class="num">${fmtNum(e)}</td><td class="num">${fmtNum(t.des[i])}</td>${sal(t.sal[i])}</tr>`).join("")
