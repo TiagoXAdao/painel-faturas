@@ -623,6 +623,11 @@ tr.total td { border-top: 2px solid var(--linha); }
 .mc-tema-opcoes svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Pizza do Financeiro: despesas x salário */
+/* Saldo do ano: check verde; vermelho se algum mês fechar negativo */
+.kpi.destaque .k-icone.ic-saldo-ok { color: #4ade80; }
+.kpi.destaque .k-icone.ic-saldo-neg { color: #ff6b5e; }
+.kpi.destaque .k-icone:is(.ic-saldo-ok, .ic-saldo-neg) svg { stroke-width: 2.8; }
+.k-icone.ic-despesa svg { width: 25px; height: 25px; stroke-width: 1.7; }   /* mais detalhes: um pouco maior que os outros */
 .fin-vela { cursor: pointer; }
 .fin-vela path { transition: opacity .18s; }
 #fin-grafico svg:has(.fin-vela.ativa) .fin-vela:not(.ativa) path { opacity: .35; }

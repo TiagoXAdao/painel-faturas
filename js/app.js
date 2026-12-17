@@ -34,6 +34,8 @@ const ICONE = {
   relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   alerta: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
   carteira: '<path d="M3 7h18v13H3z"/><path d="M16 13h2M3 7l3-4h12l3 4"/>',
+  // carteira com o cifrão e a seta saindo dela: dinheiro que sai
+  despesa: '<path d="M4.5 12.5H3.8A1.8 1.8 0 0 0 2 14.3v5.4a1.8 1.8 0 0 0 1.8 1.8h12.4a1.8 1.8 0 0 0 1.8-1.8v-5.4a1.8 1.8 0 0 0-1.8-1.8h-1.7"/><path d="M14 17h.6"/><path d="M12 4.2C11.5 3.3 10.6 2.9 9.5 2.9 8 2.9 7 3.6 7 4.8c0 2.7 5.2 1.3 5.2 4 0 1.2-1.1 1.9-2.7 1.9-1.3 0-2.3-.5-2.8-1.4M9.5 1.2v12.3"/><path d="M19.5 10V2.5M16.8 5.2l2.7-2.7 2.7 2.7"/>',
   meta: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
 };
 
@@ -1435,10 +1437,11 @@ $("fin-pizza-mes").addEventListener("change", (e) => { pizzaMes = +e.target.valu
 function resumoFin() {
   const t = totaisFin();
   desenharPizza(t);
+  const negativos = t.sal.filter((x) => x < 0).length;
   $("fin-kpis").innerHTML =
     kpi("Entradas no ano", fmt(somaV(t.ent)), `média ${fmt(somaV(t.ent) / 12)} por mês`, ICONE.carteira, "ic-ok") +
-    kpi("Despesas no ano", fmt(somaV(t.des)), `média ${fmt(somaV(t.des) / 12)} por mês`, ICONE.carteira, "ic-venc") +
-    kpi("Saldo do ano", fmt(somaV(t.sal)), `${t.sal.filter((x) => x < 0).length ? t.sal.filter((x) => x < 0).length + " mês(es) no vermelho" : "nenhum mês no vermelho"}`, ICONE.check, "ic-pend", "destaque");
+    kpi("Despesas no ano", fmt(somaV(t.des)), `média ${fmt(somaV(t.des) / 12)} por mês`, ICONE.despesa, "ic-venc ic-despesa") +
+    kpi("Saldo do ano", fmt(somaV(t.sal)), negativos ? `${negativos} ${negativos > 1 ? "meses" : "mês"} no vermelho` : "nenhum mês no vermelho", ICONE.check, negativos ? "ic-saldo-neg" : "ic-saldo-ok", "destaque");
   $("fin-legenda").innerHTML = `<span><i style="background:${COR_ENT}"></i>Entradas</span><span><i style="background:${COR_DES}"></i>Despesas</span>`;
   $("fin-grafico").innerHTML = graficoFin(t);
   ligarGraficoFin(t);
