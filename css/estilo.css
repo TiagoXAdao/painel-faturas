@@ -34,13 +34,13 @@
   --investido: linear-gradient(112deg, #74d8de 0%, #7fe4ba 27%, #88eb9f 48%, #b1f293 73%, #d3f887 100%);
   --investido-tinta: #0b0f0c; --investido-tinta-2: #1c2a20; --investido-traco: #4d5c1c;
   /* vidro líquido (barra do topo) */
-  --vidro: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .16) 45%, rgba(255, 255, 255, .30));
-  --vidro-luz: saturate(1.7) contrast(.5) brightness(1.31);   /* clareia o que passa atrás: o texto do menu continua legível */
+  --vidro: linear-gradient(180deg, rgba(36, 54, 65, .80), rgba(56, 76, 86, .76) 60%, rgba(74, 96, 104, .78));   /* cápsula azul-petróleo, igual nos dois temas */
+  --vidro-luz: saturate(1.5) contrast(.7) brightness(.55);   /* escurece o que passa atrás: o texto claro continua legível */
+  --vidro-brilho: inset 0 1px 1px rgba(150, 200, 215, .55), inset 0 -1.5px 1px rgba(240, 252, 255, .85), inset 0 -9px 14px -9px rgba(205, 232, 238, .42), inset 10px 0 14px -12px rgba(190, 222, 230, .5), inset -10px 0 14px -12px rgba(190, 222, 230, .5);
+  --vidro-sombra: 0 2px 4px rgba(16, 28, 35, .18), 0 14px 30px rgba(16, 28, 35, .26);
+  --vidro-gota: linear-gradient(180deg, rgba(14, 25, 32, .62), rgba(20, 34, 41, .50));
+  --vidro-tinta: #d3dde0;
   --vidro-borda: rgba(255, 255, 255, .75);
-  --vidro-brilho: inset 0 1.5px 1px rgba(255, 255, 255, .95), inset 1.5px 0 1px rgba(255, 255, 255, .5), inset 0 -1.5px 1px rgba(255, 255, 255, .55), inset 0 -10px 18px -12px rgba(70, 120, 160, .28);
-  --vidro-sombra: 0 1px 2px rgba(31, 29, 36, .06), 0 12px 32px rgba(50, 60, 80, .14);
-  --vidro-gota: linear-gradient(180deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, .45));
-  --vidro-tinta: #2b2833;
   --vidro-conta: rgba(255, 255, 255, .74);
   --agua-1: rgba(120, 190, 235, .30); --agua-2: rgba(244, 220, 114, .38); --agua-3: rgba(140, 220, 175, .30);
   --cal-fora: #cbc6bb; --hover-suave: #f1ede4; --moldura-sombra: rgba(70, 55, 20, .10);
@@ -72,13 +72,7 @@
   --info-borda: #35527f; --info-forte: #a9ccff;
   --ok-borda: #2b6a43; --ok-solido: #2fa862; --ok-forte: #7fe0a2;
   --venc-solido: #d6453b;
-  --vidro: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .04) 45%, rgba(255, 255, 255, .09));
-  --vidro-luz: saturate(1.5) contrast(.7) brightness(.45);
   --vidro-borda: rgba(255, 255, 255, .18);
-  --vidro-brilho: inset 0 1.5px 1px rgba(255, 255, 255, .32), inset 1.5px 0 1px rgba(255, 255, 255, .12), inset 0 -1.5px 1px rgba(255, 255, 255, .12);
-  --vidro-sombra: 0 1px 2px rgba(0, 0, 0, .4), 0 14px 34px rgba(0, 0, 0, .42);
-  --vidro-gota: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .12));
-  --vidro-tinta: #d3cfdb;
   --vidro-conta: rgba(38, 37, 45, .78);
   --agua-1: rgba(70, 140, 200, .24); --agua-2: rgba(244, 220, 114, .10); --agua-3: rgba(70, 180, 120, .16);
   --cal-fora: #55525e; --hover-suave: #34323d; --moldura-sombra: rgba(0, 0, 0, .55);
@@ -637,7 +631,7 @@ tr.total td { border-top: 2px solid var(--linha); }
 /* o vidro fica no ::before: assim o menu da conta, dentro da barra, também pode desfocar a página */
 .topo::before {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 32px;
-  background: var(--vidro); border: 1px solid var(--vidro-borda);
+  background: var(--vidro); border: 1px solid rgba(150, 190, 203, .38);
   box-shadow: var(--vidro-brilho), var(--vidro-sombra);
   -webkit-backdrop-filter: blur(9px) var(--vidro-luz); backdrop-filter: blur(9px) var(--vidro-luz);
 }
@@ -646,13 +640,14 @@ tr.total td { border-top: 2px solid var(--linha); }
 
 .topo .menu { background: none; box-shadow: none; padding: 0; }
 .topo .menu a { color: var(--vidro-tinta); border: 1px solid transparent; transition: background .25s, color .2s, box-shadow .25s; }
-.topo .menu a:hover { color: var(--tinta); background: rgba(255, 255, 255, .22); }
-:root .topo .menu a[aria-current="page"] {
-  background: var(--vidro-gota); color: var(--tinta); border-color: var(--vidro-borda);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .5), 0 3px 10px rgba(31, 29, 36, .13);
-}
+.topo .menu a:hover { color: #fff; background: rgba(255, 255, 255, .10); }
+/* aba ativa: mais funda que a barra, com texto branco */
+:root .topo .menu a[aria-current="page"] { background: var(--vidro-gota); color: #fff; box-shadow: inset 0 1px 3px rgba(6, 14, 19, .35); }
 :root .topo .menu a[aria-current="page"] svg { stroke: currentColor; }
-:root[data-tema="dark"] .topo .menu a:hover:not([aria-current]) { background: rgba(255, 255, 255, .09); }
+.topo .marca { color: #fff; }
+.topo .marca-icone { background: rgba(14, 25, 32, .62); }
+.topo .avatar { box-shadow: 0 0 0 2px rgba(255, 255, 255, .55); }
+.topo a:focus-visible, .topo .avatar:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .menu-conta {
   top: calc(100% + 8px); background: var(--vidro-conta); border: 1px solid var(--vidro-borda); border-radius: 22px;
   -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
@@ -661,6 +656,7 @@ tr.total td { border-top: 2px solid var(--linha); }
 @media (max-width: 660px) { .topo { margin: 0 -8px 20px; padding: 8px 10px; gap: 8px 12px; top: -50px; } .topo::before { border-radius: 26px; } .topo .menu a { padding: 6px 9px; } }
 /* quem pede menos transparência no sistema recebe a barra sólida */
 @media (prefers-reduced-transparency: reduce) {
-  .topo::before, .menu-conta { background: var(--cartao); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .topo::before { background: #384c56; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .menu-conta { background: var(--cartao); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .agua .topo::before { backdrop-filter: none; }
 }
