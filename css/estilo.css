@@ -298,15 +298,29 @@ input:focus, select:focus { outline: none; border-color: var(--tinta); backgroun
 .grafico { width: 100%; overflow-x: auto; }
 .grafico svg { display: block; }
 .grafico text { fill: var(--tinta-3); font-size: 11px; font-family: inherit; }
-.grafico .valor-topo { fill: var(--tinta); font-weight: 700; }
+.grafico .linha { fill: none; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.grafico .linha.prev { stroke-dasharray: 3 6; }
+.grafico .guia { stroke: var(--tinta-3); stroke-dasharray: 3 4; opacity: 0; }
+.grafico .ponto { stroke: var(--cartao); stroke-width: 2; opacity: 0; }
+.grafico .pil { fill: transparent; }
+.grafico .coluna { outline: none; }
+.grafico .coluna > :not(.alvo) { pointer-events: none; }
+.grafico .coluna.ativa .guia, .grafico .coluna.ativa .ponto { opacity: 1; }
+.grafico .coluna.ativa .pil { fill: var(--cartao-2); }
+.grafico .coluna.ativa .rot-mes { fill: var(--tinta); font-weight: 700; }
 .grafico .alvo { fill: transparent; cursor: pointer; }
-.grafico .coluna.ativa .alvo { fill: var(--grade); }
 .grafico .coluna.hoje .rot-mes { fill: var(--tinta); font-weight: 700; }
 
 .tooltip {
   position: fixed; z-index: 50; pointer-events: none; background: var(--escuro); color: #fff;
   border-radius: 14px; padding: 12px 14px; font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.25); min-width: 200px; max-width: 290px;
 }
+.tooltip.seta-dir::after, .tooltip.seta-esq::after { content: ""; position: absolute; top: var(--seta); width: 12px; height: 12px; background: inherit; border-radius: 2px; transform: translateY(-50%) rotate(45deg); }
+.tooltip.seta-dir::after { right: -5px; }
+.tooltip.seta-esq::after { left: -5px; }
+.tooltip .t-cor { width: 3px; height: 16px; border-radius: 2px; flex: none; }
+.tooltip .t-nota { margin-top: 6px; color: #b9b5c0; font-size: 12px; }
+.tooltip .t-nota.t-acima { color: #ff9c8f; font-weight: 700; }
 .tooltip .t-mes { font-weight: 700; margin-bottom: 8px; }
 .tooltip .t-linha { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-top: 4px; }
 .tooltip .t-linha span { display: inline-flex; align-items: center; gap: 6px; color: #d4d0da; }
@@ -483,8 +497,6 @@ dialog label { display: block; font-size: 13px; font-weight: 600; color: var(--t
 }
 @media (prefers-reduced-motion: reduce) { .alerta-teto { animation: none; } }
 @media (max-width: 900px) { .alerta-teto { order: 3; margin-left: 0; } }
-.grafico .linha-teto { stroke: #d92d20; stroke-width: 1.5; stroke-dasharray: 6 4; }
-.grafico .rot-teto { fill: #d92d20; font-weight: 700; }
 
 /* ============ Desejo e Investimentos ============ */
 .view > .cartao + .cartao, .view > .cartao + div, #lista-sim > .cartao { margin-top: 18px; }
