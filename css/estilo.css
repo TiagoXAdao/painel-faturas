@@ -481,8 +481,8 @@ dialog label { display: block; font-size: 13px; font-weight: 600; color: var(--t
 .inv-linha { display: grid; grid-template-columns: 200px 1fr 190px 36px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linha); }
 @media (max-width: 720px) { .inv-linha { grid-template-columns: 1fr 1fr 36px; } .inv-linha input[data-campo="descricao"] { grid-column: 1 / -1; order: 3; } .sim header { flex-direction: column; } }
 .inv-total .chip-inv b { display: inline; font-size: 13px; letter-spacing: 0; margin-left: 4px; }
-/* menu com 7 itens: em telas médias passa para uma linha própria, sem cortar */
-@media (min-width: 721px) and (max-width: 1380px) {
+/* telas estreitas: o menu passa para uma linha própria, sem cortar */
+@media (min-width: 721px) and (max-width: 880px) {
   .topo { flex-wrap: wrap; }
   .topo .menu:not([hidden]) + .topo-dir { margin-left: auto; }
   .menu:not([hidden]) { order: 3; flex: 1 0 100%; justify-content: center; margin: 0; }
@@ -641,9 +641,32 @@ tr.total td { border-top: 2px solid var(--linha); }
 .topo .menu { background: none; box-shadow: none; padding: 0; }
 .topo .menu a { color: var(--vidro-tinta); border: 1px solid transparent; transition: background .25s, color .2s, box-shadow .25s; }
 .topo .menu a:hover { color: #fff; background: rgba(255, 255, 255, .10); }
-/* aba ativa: mais funda que a barra, com texto branco */
-:root .topo .menu a[aria-current="page"] { background: var(--vidro-gota); color: #fff; box-shadow: inset 0 1px 3px rgba(6, 14, 19, .35); }
+/* aba ativa: uma gota d'água pousada sobre o nome */
+:root .topo .menu a[aria-current="page"] { position: relative; background: none; color: #fff; text-shadow: 0 1px 2px rgba(4, 14, 20, .55); }
 :root .topo .menu a[aria-current="page"] svg { stroke: currentColor; }
+.topo .menu a[aria-current="page"]::before, .topo .menu a[aria-current="page"]::after {
+  content: ""; position: absolute; inset: -3px -2px; pointer-events: none; border-radius: 25px 21px 26px 20px / 23px 20px 22px 19px;
+}
+/* corpo da gota: escuro do lado da luz, claro do lado oposto, com sombra no vidro */
+.topo .menu a[aria-current="page"]::before {
+  z-index: -1;
+  background:
+    radial-gradient(75% 60% at 62% 108%, rgba(200, 244, 255, .62), rgba(150, 215, 235, .20) 55%, transparent 78%),
+    linear-gradient(172deg, rgba(8, 24, 33, .58), rgba(40, 84, 102, .36) 62%, rgba(130, 195, 214, .30));
+  box-shadow: 0 5px 9px -2px rgba(3, 12, 18, .55), 0 1px 2px rgba(3, 12, 18, .45), 0 9px 14px -5px rgba(170, 230, 245, .30);
+}
+/* película por cima: reflexos da luz e borda que refrata */
+.topo .menu a[aria-current="page"]::after {
+  background:
+    radial-gradient(13px 4px at 22px 7px, rgba(255, 255, 255, .95), rgba(255, 255, 255, .35) 60%, transparent),
+    radial-gradient(3px 2px at 42px 6px, rgba(255, 255, 255, .85), transparent),
+    linear-gradient(180deg, rgba(255, 255, 255, .20), rgba(255, 255, 255, .03) 38%, transparent 50%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .55), inset 1px 0 1px rgba(255, 255, 255, .25), inset -1px -2px 2px rgba(225, 250, 255, .75), inset 0 -6px 9px -4px rgba(190, 240, 255, .55), inset 0 4px 7px -2px rgba(3, 14, 20, .45);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .topo .menu a[aria-current="page"]::before, .topo .menu a[aria-current="page"]::after { animation: gota .6s cubic-bezier(.3, .9, .4, 1); }
+  @keyframes gota { 0% { transform: scale(.7, 1.25); opacity: 0; } 40% { transform: scale(1.07, .88); opacity: 1; } 68% { transform: scale(.97, 1.06); } 100% { transform: none; } }
+}
 .topo .marca { color: #fff; }
 .topo .marca-icone { background: rgba(14, 25, 32, .62); }
 .topo .avatar { box-shadow: 0 0 0 2px rgba(255, 255, 255, .55); }
@@ -652,6 +675,12 @@ tr.total td { border-top: 2px solid var(--linha); }
   top: calc(100% + 8px); background: var(--vidro-conta); border: 1px solid var(--vidro-borda); border-radius: 22px;
   -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
 }
+/* tudo em uma linha só: conforme a tela estreita, o que é acessório encolhe antes dos menus */
+@media (min-width: 881px) { .topo { flex-wrap: nowrap; } .topo .menu { order: 0; width: auto; margin: 0 auto; } .topo .menu a { flex: none; } }
+@media (min-width: 881px) and (max-width: 1380px) { .topo { gap: 12px; } .topo .marca { font-size: 19px; gap: 8px; } .topo .btn { padding: 10px 14px; font-size: 13px; } .topo .menu a { padding: 8px 9px; gap: 5px; } }
+@media (min-width: 881px) and (max-width: 1290px) { .topo .btn .some-mobile { display: none; } }
+@media (min-width: 881px) and (max-width: 1160px) { .topo .menu a svg { display: none; } }
+@media (min-width: 881px) and (max-width: 1010px) { .topo .marca { font-size: 0; gap: 0; } .topo .menu a { padding: 8px 7px; } }
 /* celular: logo e botões sobem com a página; só as abas ficam presas no topo */
 @media (max-width: 660px) { .topo { margin: 0 -8px 20px; padding: 8px 10px; gap: 8px 12px; top: -50px; } .topo::before { border-radius: 26px; } .topo .menu a { padding: 6px 9px; } }
 /* quem pede menos transparência no sistema recebe a barra sólida */
