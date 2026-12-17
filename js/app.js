@@ -494,128 +494,89 @@ function cardInvestido() {
 }
 
 function desenharLegenda(cs) {
-  const traco = (c, d = "") => `<svg width="20" height="10" aria-hidden="true"><line x1="1.5" x2="18.5" y1="5" y2="5" stroke="${c}" stroke-width="2.5" stroke-linecap="round" ${d}/></svg>`;
-  $("legenda").innerHTML = cs.map((c) => `<span>${traco(cor(c))}${CARTOES[c].nome}</span>`).join("") +
-    `<span>${traco("var(--tinta-3)", 'stroke-dasharray="3 5"')}Previsto</span>`;
+  $("legenda").innerHTML =
+    cs.map((c) => `<span>${logo(c, "p")}${CARTOES[c].nome}</span>`).join("") +
+    `<span><svg width="14" height="14" aria-hidden="true"><defs><pattern id="hach-leg" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="var(--grade)"/><rect width="2" height="4" fill="var(--tinta-3)"/></pattern></defs><rect width="14" height="14" rx="4" fill="url(#hach-leg)"/></svg>Previsto</span>`;
 }
 
-// Curva suave que passa por todos os pontos sem "estourar" acima ou abaixo deles (cúbica monotônica).
-// Devolve um trecho por intervalo, para poder tracejar só os previstos.
-function trechosCurva(pts) {
-  const n = pts.length;
-  const inc = pts.slice(1).map((q, i) => (q.y - pts[i].y) / (q.x - pts[i].x));
-  const tg = pts.map((_, i) => {
-    if (i === 0) return inc[0] || 0;
-    if (i === n - 1) return inc[n - 2];
-    return inc[i - 1] * inc[i] <= 0 ? 0 : (2 * inc[i - 1] * inc[i]) / (inc[i - 1] + inc[i]);
-  });
-  return pts.slice(1).map((q, i) => {
-    const o = pts[i], h = (q.x - o.x) / 3;
-    return { de: o, ate: q, c: `C${o.x + h},${o.y + tg[i] * h} ${q.x - h},${q.y - tg[i + 1] * h} ${q.x},${q.y}` };
-  });
-}
-
-// Uma linha por cartão; ao passar o mouse (ou tocar) num mês, o balão mostra cada cartão e o total dos dois.
 function desenharGrafico(meses, box) {
-  const tip = $("tooltip");
   if (!meses.length) { box.innerHTML = `<p class="vazio">Importe uma fatura para ver o gráfico.</p>`; return; }
   const largura = Math.max(box.clientWidth || 760, meses.length * (innerWidth < 700 ? 44 : 34) + 56);
-  const altura = 290, m = { t: 20, r: 6, b: 38, l: 48 };
+  const altura = 300, m = { t: 30, r: 6, b: 40, l: 48 };
   const iw = largura - m.l - m.r, ih = altura - m.t - m.b;
-  const cs = visiveis();
-  const limite = filtro === "todos" ? teto() : null; // o teto vale para a soma dos cartões: aparece no total do balão
-  const max = Math.max(...meses.flatMap((x) => cs.map((c) => x.cartoes[c]?.valor || 0))) || 1;
+  const tetoGraf = filtro === "todos" ? teto() : null;
+  const max = Math.max(...meses.map((x) => x.total), tetoGraf || 0) || 1;
   const bruto = max / 4, mag = Math.pow(10, Math.floor(Math.log10(bruto)));
-  const passo = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((v) => v >= bruto);
+  const passo = [1, 1.5, 2, 2.5, 5, 10].map((k) => k * mag).find((v) => v >= bruto);
   const topo = passo * 4;
   const y = (v) => m.t + ih - (v / topo) * ih;
   const col = iw / meses.length;
-  const cx = (i) => m.l + col * i + col / 2;
-  const base = y(0);
+  const bw = Math.max(8, Math.min(16, col * 0.32)); // barras finas
+  const cs = visiveis();
   const hoje = mesAtual();
 
-  let s = `<svg width="${largura}" height="${altura}" role="group" aria-label="Valor das faturas por mês, uma linha por cartão">`;
-  s += `<defs>${cs.map((c) => `<linearGradient id="area-${c}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cor(c)}" stop-opacity=".14"/><stop offset="1" stop-color="${cor(c)}" stop-opacity="0"/></linearGradient>`).join("")}</defs>`;
+  let s = `<svg width="${largura}" height="${altura}" role="img" aria-label="Valor das faturas por mês">`;
+  s += `<defs>${cs.map((c) => `<linearGradient id="grad-${c}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}"><stop offset="0" style="stop-color:color-mix(in srgb, ${cor(c)} 94%, #fff)"/><stop offset="1" style="stop-color:${cor(c)}"/></linearGradient><pattern id="hach-${c}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="${cor(c)}" opacity=".2"/><rect width="2" height="5" fill="${cor(c)}"/></pattern>`).join("")}</defs>`;
   for (let i = 0; i <= 4; i++) {
     const v = passo * i;
-    s += `<line x1="${m.l}" x2="${largura - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grade)"/>`;
+    s += `<line x1="${m.l}" x2="${largura - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grade)" ${i ? 'stroke-dasharray="2 5"' : ""}/>`;
     s += `<text x="${m.l - 10}" y="${y(v) + 4}" text-anchor="end">${fmtCurto(v)}</text>`;
   }
-  for (const c of cs) {
-    // sequências de meses com valor; um mês sem dado interrompe a linha em vez de virar zero
-    const seqs = [[]];
-    meses.forEach((mes, i) => {
-      const v = mes.cartoes[c];
-      if (v) seqs[seqs.length - 1].push({ x: cx(i), y: y(v.valor), real: v.tipo === "real" });
-      else if (seqs[seqs.length - 1].length) seqs.push([]);
-    });
-    for (const pts of seqs.filter((q) => q.length)) {
-      if (pts.length === 1) { s += `<circle cx="${pts[0].x}" cy="${pts[0].y}" r="4" fill="${cor(c)}"/>`; continue; }
-      const tr = trechosCurva(pts);
-      const ult = pts[pts.length - 1];
-      s += `<path d="M${pts[0].x},${pts[0].y} ${tr.map((t) => t.c).join(" ")} L${ult.x},${base} L${pts[0].x},${base} Z" fill="url(#area-${c})"/>`;
-      for (const real of [true, false]) {
-        const d = tr.filter((t) => t.ate.real === real).map((t) => `M${t.de.x},${t.de.y} ${t.c}`).join(" ");
-        if (d) s += `<path class="linha${real ? "" : " prev"}" d="${d}" stroke="${cor(c)}"/>`;
-      }
-    }
+  // ordem: trilhos, linha do teto e só então as barras, para o teto não riscar os valores
+  meses.forEach((_, i) => { s += `<rect class="trilho" x="${m.l + col * i + col / 2 - bw / 2}" y="${m.t}" width="${bw}" height="${ih}" rx="${bw / 2}"/>`; });
+  if (tetoGraf) {
+    s += `<line class="linha-teto" x1="${m.l}" x2="${largura - m.r}" y1="${y(tetoGraf)}" y2="${y(tetoGraf)}" pointer-events="none"/>`;
+    s += `<text class="rot-teto" x="${largura - m.r - 4}" y="${y(tetoGraf) - 6}" text-anchor="end" pointer-events="none">teto ${fmtCurto(tetoGraf)}</text>`;
   }
   meses.forEach((mes, i) => {
-    const com = cs.filter((c) => mes.cartoes[c]);
-    const rot = `${MESES_LONGOS[+mes.mes.slice(5) - 1]} de ${mes.mes.slice(0, 4)}: ${com.map((c) => `${CARTOES[c].nome} ${fmt(mes.cartoes[c].valor)}`).join(", ")}${com.length ? ", " : ""}total ${fmt(mes.total)}`;
-    s += `<g class="coluna${mes.mes === hoje ? " hoje" : ""}" data-i="${i}" tabindex="0" role="img" aria-label="${rot}"><rect class="alvo" x="${m.l + col * i}" y="0" width="${col}" height="${altura}"/>`;
-    s += `<line class="guia" x1="${cx(i)}" x2="${cx(i)}" y1="${m.t}" y2="${base}"/>`;
-    s += com.map((c) => `<circle class="ponto" cx="${cx(i)}" cy="${y(mes.cartoes[c].valor)}" r="5" fill="${cor(c)}"/>`).join("");
-    s += `<rect class="pil" x="${cx(i) - Math.min(25, col / 2)}" y="${altura - 27}" width="${Math.min(50, col)}" height="23" rx="11.5"/>`;
-    s += `<text class="rot-mes" x="${cx(i)}" y="${altura - 11}" text-anchor="middle">${rotuloMes(mes.mes)}</text></g>`;
+    const cx = m.l + col * i + col / 2;
+    s += `<g class="coluna${mes.mes === hoje ? " hoje" : ""}" data-i="${i}"><rect class="alvo" x="${m.l + col * i}" y="0" width="${col}" height="${altura}"/>`;
+    let acum = 0;
+    const segs = cs.filter((c) => mes.cartoes[c]?.valor > 0);
+    segs.forEach((c, j) => {
+      const v = mes.cartoes[c];
+      const y0 = y(acum), y1 = y(acum + v.valor);
+      const gap = j > 0 ? 3 : 0; // respiro entre os cartões
+      const fill = v.tipo === "real" ? `url(#grad-${c})` : `url(#hach-${c})`;
+      const h = Math.max(2, y0 - y1 - gap);
+      const ult = j === segs.length - 1;
+      const rt = Math.min(ult ? bw / 2 : 3, h / 2), rb = Math.min(j ? 3 : bw / 2, h / 2); // pontas arredondadas, emenda discreta
+      const x0 = cx - bw / 2, x1 = cx + bw / 2, yb = y0 - gap, yt = yb - h;
+      s += `<path class="barra" d="M${x0},${yb - rb} V${yt + rt} A${rt},${rt} 0 0 1 ${x0 + rt},${yt} H${x1 - rt} A${rt},${rt} 0 0 1 ${x1},${yt + rt} V${yb - rb} A${rb},${rb} 0 0 1 ${x1 - rb},${yb} H${x0 + rb} A${rb},${rb} 0 0 1 ${x0},${yb - rb} Z" fill="${fill}" pointer-events="none"/>`;
+      acum += v.valor;
+    });
+    s += `<text class="valor-topo" x="${cx}" y="${y(mes.total) - 9}" text-anchor="middle" pointer-events="none">${fmtCurto(mes.total)}</text>`;
+    s += `<rect class="pil" x="${cx - Math.min(25, col / 2)}" y="${altura - 28}" width="${Math.min(50, col)}" height="23" rx="11.5" pointer-events="none"/>`;
+    s += `<text class="rot-mes" x="${cx}" y="${altura - 12}" text-anchor="middle" pointer-events="none">${rotuloMes(mes.mes)}</text></g>`;
   });
   s += `</svg>`;
   box.innerHTML = s;
 
-  const esconder = () => { tip.hidden = true; tip.className = "tooltip"; box.querySelectorAll(".coluna.ativa").forEach((x) => x.classList.remove("ativa")); };
+  const tip = $("tooltip");
   box.querySelectorAll(".coluna").forEach((g) => {
-    const mostrarTip = () => {
-      if (g.classList.contains("ativa") && !tip.hidden) return;
-      esconder();
+    const mostrarTip = (ev) => {
+      box.querySelectorAll(".coluna.ativa").forEach((x) => x.classList.remove("ativa"));
       g.classList.add("ativa");
-      const i = +g.dataset.i, mes = meses[i];
-      const com = cs.filter((c) => mes.cartoes[c]);
-      const linhas = com.map((c) => {
+      const mes = meses[+g.dataset.i];
+      const linhas = cs.filter((c) => mes.cartoes[c]).map((c) => {
         const v = mes.cartoes[c];
-        return `<div class="t-linha"><span><i class="t-cor" style="background:${cor(c)}"></i>${CARTOES[c].nome} <span class="t-tag">${v.tipo === "real" ? "fatura" : "previsto"}</span></span><b>${fmt(v.valor)}</b></div>`;
+        return `<div class="t-linha"><span>${logo(c, "p")} ${CARTOES[c].nome} <span class="t-tag">${v.tipo === "real" ? "fatura" : "previsto"}</span></span><b>${fmt(v.valor)}</b></div>`;
       }).join("");
       const n = mes.parcelas.length;
-      tip.innerHTML = `<div class="t-mes">${MESES_LONGOS[+mes.mes.slice(5) - 1]} de ${mes.mes.slice(0, 4)}</div>${linhas}<div class="t-linha t-total"><span>${com.length > 1 ? "Total dos cartões" : "Total"}</span><b>${fmt(mes.total)}</b></div>${limite && mes.total > limite ? `<div class="t-nota t-acima">Acima do teto de ${fmt(limite)}</div>` : ""}${n ? `<div class="t-nota">${n} parcela${n > 1 ? "s" : ""} prevista${n > 1 ? "s" : ""}</div>` : ""}`;
+      tip.innerHTML = `<div class="t-mes">${MESES_LONGOS[+mes.mes.slice(5) - 1]} de ${mes.mes.slice(0, 4)}</div>${linhas}<div class="t-linha t-total"><span>Total</span><span>${fmt(mes.total)}</span></div>${n ? `<div style="margin-top:6px;color:#b9b5c0;font-size:12px">${n} parcela${n > 1 ? "s" : ""} prevista${n > 1 ? "s" : ""}</div>` : ""}`;
       tip.hidden = false;
-      // preso ao ponto do mês, com a setinha apontando para ele; sem espaço à esquerda, vai para a direita
-      const q = box.querySelector("svg").getBoundingClientRect(), r = tip.getBoundingClientRect();
-      const px = q.left + cx(i);
-      const alturas = com.map((c) => y(mes.cartoes[c].valor));
-      const py = q.top + (alturas.length ? alturas.reduce((t, v) => t + v, 0) / alturas.length : y(0));
-      const esq = px - r.width - 18 >= 8;
-      const cabe = esq || px + r.width + 18 <= innerWidth - 8;
-      const x = cabe ? (esq ? px - r.width - 18 : px + 18) : Math.min(Math.max(8, px - r.width / 2), innerWidth - r.width - 8);
-      const yy = cabe ? Math.min(Math.max(8, py - r.height / 2), innerHeight - r.height - 8) : Math.max(8, q.top - r.height - 6);
-      if (cabe) tip.classList.add(esq ? "seta-dir" : "seta-esq");
-      tip.style.setProperty("--seta", Math.min(Math.max(18, py - yy), r.height - 18) + "px");
-      tip.style.left = x + "px";
-      tip.style.top = yy + "px";
+      const r = tip.getBoundingClientRect();
+      let x = ev.clientX + 16, yy = ev.clientY + 16;
+      if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 16;
+      if (yy + r.height > innerHeight - 8) yy = ev.clientY - r.height - 16;
+      tip.style.left = Math.max(8, x) + "px";
+      tip.style.top = Math.max(8, yy) + "px";
     };
     g.addEventListener("mousemove", mostrarTip);
     g.addEventListener("click", mostrarTip);
-    g.addEventListener("focus", mostrarTip);
-    g.addEventListener("mouseleave", esconder);
-    g.addEventListener("blur", esconder);
+    g.addEventListener("mouseleave", () => { tip.hidden = true; g.classList.remove("ativa"); });
   });
-  box.onscroll = esconder;
 }
-
-// rolar a página soltaria o balão do ponto dele: esconde
-addEventListener("scroll", () => {
-  if ($("tooltip").hidden) return;
-  $("tooltip").hidden = true;
-  $("grafico").querySelectorAll(".coluna.ativa").forEach((x) => x.classList.remove("ativa"));
-}, { passive: true });
 
 // Melhor dia pra comprar no cartão: o dia seguinte ao fechamento do ciclo em aberto, pois a compra
 // só entra na fatura do mês seguinte a esse, dando o maior prazo possível até o vencimento.
