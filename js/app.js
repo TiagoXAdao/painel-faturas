@@ -387,6 +387,28 @@ $("form-teto").addEventListener("submit", async (e) => {
   desenhar();
 });
 
+// ---------- final dos cartões (4 últimos dígitos, só para identificar) ----------
+$("config-finais").addEventListener("click", () => {
+  $("menu-conta").hidden = true;
+  for (const c of Object.keys(CARTOES)) $("final-" + c).value = finalCartao(c) || "";
+  $("dlg-finais").showModal();
+});
+$("form-finais").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const valor = {};
+  for (const c of Object.keys(CARTOES)) {
+    const v = $("final-" + c).value.trim();
+    if (v && !/^\d{4}$/.test(v)) return aviso(`Digite só os 4 últimos números do ${CARTOES[c].nome}.`);
+    if (v) valor[c] = v;
+  }
+  const { error } = await sb.from("configuracoes").upsert({ chave: "finais_cartoes", valor, atualizado_por: usuario.id, updated_at: new Date().toISOString() });
+  if (error) return aviso("Erro: " + error.message);
+  config.finais_cartoes = valor;
+  $("dlg-finais").close();
+  aviso("Final dos cartões salvo.");
+  desenhar();
+});
+
 function desenhar() {
   if (!usuario) return;
   desenharAlertaTeto();
@@ -561,26 +583,65 @@ function melhorDiaCompra(fecha) {
   const prox = new Date(a, m - 1, d + 1);
   return `${String(prox.getDate()).padStart(2, "0")}/${String(prox.getMonth() + 1).padStart(2, "0")}`;
 }
+// Final do cartão (4 dígitos): o cadastrado em Conta > Final dos cartões (tabela "configuracoes") ou, sem ele,
+// o do nome do arquivo importado ("fatura-aberta-final 1234-…"). Nunca no código: o repositório é público.
+function finalCartao(c) {
+  const salvo = config.finais_cartoes?.[c];
+  if (/^\d{4}$/.test(salvo)) return salvo;
+  const fs = estado.faturas.filter((f) => f.cartao === c).sort((a, b) => b.mes_ref.localeCompare(a.mes_ref));
+  for (const f of fs) { const m = (f.arquivo || "").match(/final\D{0,3}(\d{4})(?!\d)/i); if (m) return m[1]; }
+  return null;
+}
+// Cartões empilhados atrás e, na frente, o painel de vidro com o total de todos juntos.
+// Clicar em um cartão traz ele para a frente e o vidro passa a mostrar só os dados dele; clicar de novo volta ao total.
+let cartaoFrente = null;
 function desenharResumo(d) {
+  const sel = d.cs.length > 1 && d.cs.includes(cartaoFrente) ? cartaoFrente : null;
+  const valorMes = (m) => (sel ? m.cartoes[sel]?.valor || 0 : m.total);
   const futuros = d.futuros;
   const prox = futuros[0];
-  const comprometido = futuros.reduce((s, m) => s + m.total, 0);
+  const comprometido = futuros.reduce((s, m) => s + valorMes(m), 0);
   const porCartao = d.cs.map((c) => ({ c, v: futuros.reduce((s, m) => s + (m.cartoes[c]?.valor || 0), 0) }));
-  const tot = porCartao.reduce((s, x) => s + x.v, 0) || 1;
-  const fim = futuros.length ? futuros[futuros.length - 1].mes : null;
-  const diasCompra = d.cs.map((c) => ({ c, dia: melhorDiaCompra(d.abertas.find((a) => a.cartao === c)?.fecha) })).filter((x) => x.dia);
-  $("resumo").innerHTML = `<span class="resumo-deco"></span>
-    <div class="resumo-rot">Resumo financeiro · já comprometido</div>
-    <div class="resumo-val">${fmt(comprometido)}</div>
-    <div class="resumo-linhas">
-      <div class="resumo-linha"><span>Fatura em aberto${prox ? ` (${rotuloMes(prox.mes)})` : ""}</span><b>${fmt(prox?.total || 0)}</b></div>
-      <div class="resumo-linha"><span>Parcelamentos ativos</span><b>${d.parcelasAtivas.length}</b></div>
-      <div class="resumo-linha"><span>Última parcela</span><b>${fim ? rotuloMes(fim, true) : "—"}</b></div>
+  if (sel) porCartao.sort((a, b) => (a.c === sel) - (b.c === sel)); // o último da pilha é o da frente
+  const fim = futuros.filter((m) => valorMes(m)).pop()?.mes || null;
+  const parcelas = d.parcelasAtivas.filter((p) => !sel || p.cartao === sel).length;
+  const n = porCartao.length;
+  const linha = (icone, tit, sub, val) => `<div class="rc-item"><span class="rc-ic">${icone}</span><div class="rc-txt"><b>${tit}</b><small>${sub}</small></div><span class="rc-v">${val}</span></div>`;
+  const svg = (x) => `<svg viewBox="0 0 24 24" aria-hidden="true">${x}</svg>`;
+  const dias = (sel ? [sel] : d.cs).map((c) => ({ c, dia: melhorDiaCompra(d.abertas.find((a) => a.cartao === c)?.fecha) })).filter((x) => x.dia);
+  $("resumo").innerHTML = `<div class="rc-cab">Resumo financeiro · já comprometido <sup>${n}</sup></div>
+    <div class="rc-pilha">
+      ${porCartao.map((x, i) => {
+        const fin = finalCartao(x.c);
+        return `<button type="button" class="rc-cartao ${x.c}" data-cartao="${x.c}" aria-pressed="${x.c === sel}"${n > 1 ? "" : " disabled"} style="--recuo:${(n - 1 - i) * 12}px"><span class="rc-marca">${logo(x.c)}<span><b>${CARTOES[x.c].nome}</b><small${fin ? ` aria-label="final ${fin}"` : ""}>••••${fin ? " " + fin : ""}</small></span></span><span class="rc-num">${fmt(x.v)}</span></button>`;
+      }).join("")}
+      <div class="rc-vidro">
+        <div class="rc-rot">${n > 1 && !sel ? "Total de todos os cartões" : `Total ${CARTOES[sel || d.cs[0]].nome}`}</div>
+        <div class="rc-total">${fmt(comprometido)}</div>
+        <div class="rc-pe">${sel ? `<button type="button" class="rc-todos">Ver total de todos</button>` : `<span>${n > 1 ? `${n} cartões juntos` : "1 cartão"}</span>`}<span>${fim ? `até ${rotuloMes(fim, true)}` : "—"}</span></div>
+      </div>
     </div>
-    ${comprometido ? `<div class="resumo-barra">${porCartao.filter((x) => x.v).map((x) => `<i style="width:${(x.v / tot) * 100}%;background:${cor(x.c)}" title="${CARTOES[x.c].nome} ${fmt(x.v)}"></i>`).join("")}</div>
-    <div class="resumo-linhas">${porCartao.filter((x) => x.v).map((x) => `<div class="resumo-linha"><span>${logo(x.c, "p")} ${CARTOES[x.c].nome}</span><b>${fmt(x.v)}</b></div>`).join("")}</div>` : ""}
-    ${diasCompra.length ? `<div class="resumo-sep"></div>
-    <div class="resumo-linhas">${diasCompra.map((x) => `<div class="resumo-linha"><span>${logo(x.c, "p")} Melhor dia de compra</span><b>${x.dia}</b></div>`).join("")}</div>` : ""}`;
+    <div class="rc-lista">
+      ${linha(svg(ICONE.doc), "Fatura em aberto", prox ? rotuloMes(prox.mes, true) : "—", fmt(prox ? valorMes(prox) : 0))}
+      ${linha(svg(ICONE.relogio), "Parcelamentos ativos", fim ? `Última parcela em ${rotuloMes(fim, true)}` : "Nenhuma parcela", parcelas)}
+      ${dias.map((x) => linha(logo(x.c), "Melhor dia de compra", CARTOES[x.c].nome, x.dia)).join("")}
+    </div>`;
+  const trocar = (c, foco) => {
+    const el = $("resumo");
+    const antes = {};
+    el.querySelectorAll("[data-cartao]").forEach((b) => (antes[b.dataset.cartao] = b.offsetTop));
+    cartaoFrente = c;
+    desenharResumo(d);
+    el.querySelector(`[data-cartao="${foco}"]`)?.focus({ preventScroll: true });
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.querySelectorAll("[data-cartao]").forEach((b) => {
+      const dy = antes[b.dataset.cartao] - b.offsetTop;
+      if (dy) b.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.3, .9, .3, 1)" });
+    });
+  };
+  $("resumo").querySelectorAll("[data-cartao]").forEach((b) => (b.onclick = () => trocar(b.dataset.cartao === sel ? null : b.dataset.cartao, b.dataset.cartao)));
+  const todos = $("resumo").querySelector(".rc-todos");
+  if (todos) todos.onclick = () => trocar(null, sel);
 }
 
 // ---------- calendário ----------

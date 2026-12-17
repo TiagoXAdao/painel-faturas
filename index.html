@@ -65,6 +65,7 @@
           </div>
         </div>
         <button id="config-teto">Teto de gastos</button>
+        <button id="config-finais">Final dos cartões</button>
         <button id="acesso-pessoas" hidden>Pessoas com acesso</button>
         <button id="mudar-nome">Alterar meu nome</button>
         <button id="sair">Sair</button>
@@ -283,6 +284,20 @@
       <p class="sub">Valor máximo que você quer gastar por mês somando as faturas de todos os cartões. Se o total do mês passar disso, aparece um alerta vermelho no topo do painel.</p>
       <label>Teto mensal (R$) <input type="text" id="teto-valor" inputmode="decimal" placeholder="Ex.: 5.000,00"></label>
       <p class="sub">Deixe vazio para desligar o alerta.</p>
+      <div class="linha-botoes">
+        <button class="btn escuro" type="submit">Salvar</button>
+        <button class="btn claro" type="button" data-fechar>Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Final dos cartões -->
+  <dialog id="dlg-finais">
+    <form id="form-finais" method="dialog">
+      <h2>Final dos cartões</h2>
+      <p class="sub">Só os 4 últimos números, para identificar cada cartão no resumo. Todas as pessoas com acesso ao painel veem.</p>
+      <label>Bradesco <input type="text" id="final-bradesco" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"></label>
+      <label>Itaú <input type="text" id="final-itau" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"></label>
       <div class="linha-botoes">
         <button class="btn escuro" type="submit">Salvar</button>
         <button class="btn claro" type="button" data-fechar>Cancelar</button>
