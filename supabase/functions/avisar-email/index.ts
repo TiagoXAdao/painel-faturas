@@ -1,5 +1,5 @@
-// Envia no WhatsApp o "Total de todos os cartões" atualizado depois de uma importação.
-// Chamada pelo painel com o login de quem importou; o destino é sempre o número do secret WHATSAPP_PARA.
+// Envia por e-mail o "Total de todos os cartões" atualizado depois de uma importação.
+// Chamada pelo painel com o login de quem importou; o destino é sempre o endereço do secret EMAIL_PARA.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { CARTOES, rotuloMes, totalComprometido } from "../../../js/projecao.js";
 import { SUPABASE_KEY, SUPABASE_URL } from "../../../js/config.js";
@@ -23,10 +23,9 @@ Deno.serve(async (req) => {
     const { data: membro } = await sb.rpc("eh_membro");
     if (membro !== true) return responder({ enviado: false, motivo: "conta sem acesso" }, 403);
 
-    const token = Deno.env.get("WHATSAPP_TOKEN");
-    const remetente = Deno.env.get("WHATSAPP_PHONE_ID");
-    const para = Deno.env.get("WHATSAPP_PARA");
-    if (!token || !remetente || !para) return responder({ enviado: false, motivo: "nao_configurado" });
+    const chave = Deno.env.get("RESEND_API_KEY");
+    const para = Deno.env.get("EMAIL_PARA");
+    if (!chave || !para) return responder({ enviado: false, motivo: "nao_configurado" });
 
     const { faturas: ids } = await req.json();
     const [f, l] = await Promise.all([
@@ -38,32 +37,31 @@ Deno.serve(async (req) => {
     if (!importadas.length) return responder({ enviado: false, motivo: "fatura não encontrada" }, 400);
 
     const { total, ate } = totalComprometido(f.data, l.data, hojeBrasil());
-    const nomes = importadas.map((x) =>
-      `${CARTOES[x.cartao as keyof typeof CARTOES].nome} ${rotuloMes(x.mes_ref, true)} (${fmt(Number(x.total ?? x.soma_lancamentos))})`
-    ).join(", ");
+    const linhas = importadas.map((x) =>
+      `- ${CARTOES[x.cartao as keyof typeof CARTOES].nome} ${rotuloMes(x.mes_ref, true)}: ${fmt(Number(x.total ?? x.soma_lancamentos))}`
+    );
 
-    const r = await fetch(`https://graph.facebook.com/v23.0/${remetente}/messages`, {
+    const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        messaging_product: "whatsapp",
-        recipient_type: "individual",
-        to: para.replace(/\D/g, ""),
-        type: "template",
-        template: {
-          name: "fatura_importada",
-          language: { code: "pt_BR" },
-          components: [{
-            type: "body",
-            parameters: [nomes, fmt(total), ate ? rotuloMes(ate, true) : "o mês atual"].map((text) => ({ type: "text", text })),
-          }],
-        },
+        from: "Faturo <onboarding@resend.dev>",
+        to: [para.trim()],
+        subject: `Fatura importada: total comprometido ${fmt(total)}`,
+        text: [
+          importadas.length > 1 ? "Faturas importadas no painel:" : "Fatura importada no painel:",
+          ...linhas,
+          "",
+          `Total já comprometido em todos os cartões: ${fmt(total)}${ate ? `, com parcelas até ${rotuloMes(ate, true)}` : ""}.`,
+          "",
+          "Abrir o painel: https://tiagoxadao.github.io/painel-faturas/",
+        ].join("\n"),
       }),
     });
     if (!r.ok) {
-      const erro = (await r.json().catch(() => null))?.error;
-      console.error("WhatsApp recusou o envio", r.status, erro?.code, erro?.message);
-      return responder({ enviado: false, motivo: erro?.message || `WhatsApp respondeu ${r.status}` }, 502);
+      const erro = await r.json().catch(() => null);
+      console.error("Resend recusou o envio", r.status, erro?.name, erro?.message);
+      return responder({ enviado: false, motivo: erro?.message || `o serviço de e-mail respondeu ${r.status}` }, 502);
     }
     return responder({ enviado: true });
   } catch (err) {

@@ -309,7 +309,7 @@ function limparDescricoes(lancs) {
 // Toda fatura importada já está FECHADA (o PDF só sai depois do fechamento) e traz a previsão de
 // fechamento da próxima. A fatura EM ABERTO de cada cartão é a seguinte à última importada,
 // enquanto a data de fechamento prevista não chegar; passou dela, a aberta é a do mês seguinte.
-// (o cálculo fica em projecao.js, que também é usado pelo aviso do WhatsApp)
+// (o cálculo fica em projecao.js, que também é usado pelo aviso por e-mail)
 const faturaEmAberto = (cartao, faturas = estado.faturas) => calcularFaturaEmAberto(cartao, faturas, hojeISO());
 const mesEmAberto = (cs, faturas = estado.faturas) => calcularMesEmAberto(cs, faturas, hojeISO());
 
@@ -1009,14 +1009,14 @@ $("arquivo").addEventListener("change", async (e) => {
 
 $("cancelar-import").addEventListener("click", () => $("dlg-import").close());
 
-// Pede ao servidor para mandar no WhatsApp o "Total de todos os cartões" atualizado.
+// Pede ao servidor para mandar por e-mail o "Total de todos os cartões" atualizado.
 // A importação já está salva neste ponto: se o aviso falhar, só mostra o motivo.
-async function avisarWhatsApp(faturas) {
-  const { data, error } = await sb.functions.invoke("avisar-whatsapp", { body: { faturas } });
-  if (data?.enviado) return aviso("Aviso enviado no seu WhatsApp.");
+async function avisarEmail(faturas) {
+  const { data, error } = await sb.functions.invoke("avisar-email", { body: { faturas } });
+  if (data?.enviado) return aviso("Aviso enviado por e-mail.");
   if (data?.motivo === "nao_configurado") return;
   const detalhe = data?.motivo || (await error?.context?.json?.().catch(() => null))?.motivo || error?.message || "erro desconhecido";
-  aviso("Fatura importada, mas o aviso no WhatsApp não foi enviado: " + detalhe, 7000);
+  aviso("Fatura importada, mas o aviso por e-mail não foi enviado: " + detalhe, 7000);
 }
 
 $("confirmar-import").addEventListener("click", async () => {
@@ -1042,7 +1042,7 @@ $("confirmar-import").addEventListener("click", async () => {
     $("dlg-import").close();
     aviso(pendentes.length + " fatura(s) importada(s).");
     await carregar();
-    avisarWhatsApp(importadas);
+    avisarEmail(importadas);
   } catch (err) {
     aviso("Erro ao salvar: " + err.message, 6000);
   } finally {

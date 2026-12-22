@@ -35,7 +35,7 @@ O filtro Todos / Bradesco / Itaú vale para todas as telas.
 | `js/categorias.js` | Categorias por palavra-chave da descrição |
 | `img/` | Logos dos bancos |
 | `js/config.js` | URL e chave pública do Supabase |
-| `supabase/functions/avisar-whatsapp/` | Aviso no WhatsApp a cada importação |
+| `supabase/functions/avisar-email/` | Aviso por e-mail a cada importação |
 | `supabase/schema.sql` | Tabelas `faturas` e `lancamentos` com RLS |
 | `vendor/` | pdf.js (Apache-2.0), JSZip |
 
@@ -43,29 +43,17 @@ O filtro Todos / Bradesco / Itaú vale para todas as telas.
 
 Tabelas `faturas`, `lancamentos` e `membros` no projeto Supabase, com Row Level Security: as faturas são compartilhadas só entre os e-mails autorizados em `membros` (menu da conta → Pessoas com acesso). Contas não autorizadas não veem nada. A chave em `js/config.js` é a chave pública (publishable) — pode ficar no código.
 
-## Aviso no WhatsApp
+## Aviso por e-mail
 
-Ao confirmar uma importação, o painel chama a função `avisar-whatsapp` (Supabase Edge Function). Ela confere se a conta está em `membros`, recalcula o **Total de todos os cartões** do quadro "Resumo financeiro · já comprometido" e envia a mensagem pela API oficial do WhatsApp (Meta), sempre para o número configurado. Várias faturas importadas juntas geram uma só mensagem. Se o envio falhar, a importação continua salva.
+Ao confirmar uma importação, o painel chama a função `avisar-email` (Supabase Edge Function). Ela confere se a conta está em `membros`, recalcula o **Total de todos os cartões** do quadro "Resumo financeiro · já comprometido" e envia um e-mail pelo [Resend](https://resend.com), sempre para o endereço configurado. Várias faturas importadas juntas geram um só e-mail. Se o envio falhar, a importação continua salva.
 
-1. No [Meta for Developers](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started), crie um app com o caso de uso do WhatsApp e, no API Setup, anote o **Phone number ID** do número que envia.
-2. No WhatsApp Manager, crie o modelo de mensagem `fatura_importada`, categoria **Utilidade**, idioma **Português (BR)**, com variáveis numéricas e este corpo:
-
-   ```
-   Fatura importada no painel: {{1}}.
-
-   Total já comprometido em todos os cartões: {{2}}, com parcelas até {{3}}.
-
-   Aviso automático do Faturo.
-   ```
-
-   Exemplos para a análise: `Itaú jan/2027 (R$ 1.000,00)`, `R$ 5.000,00`, `dez/2027`.
-3. Nas Configurações do negócio, crie um usuário do sistema com acesso ao app e à conta do WhatsApp e gere um token permanente.
-4. No Supabase, em Edge Functions → Secrets, cadastre (nunca no código):
+1. Crie uma conta no Resend **com o mesmo e-mail que vai receber os avisos**: sem domínio próprio, o Resend só entrega para o e-mail da conta.
+2. Em API Keys, crie uma chave com permissão só de envio ("Sending access").
+3. No Supabase, em Edge Functions → Secrets, cadastre (nunca no código):
 
    | Secret | Valor |
    |---|---|
-   | `WHATSAPP_TOKEN` | token permanente |
-   | `WHATSAPP_PHONE_ID` | Phone number ID |
-   | `WHATSAPP_PARA` | número que recebe, só dígitos, com 55 e DDD |
+   | `RESEND_API_KEY` | chave do Resend |
+   | `EMAIL_PARA` | e-mail que recebe |
 
 Enquanto os secrets não existirem, a função não envia nada e o painel funciona normalmente. A função importa `js/projecao.js`: mudou o cálculo do quadro, publique a função de novo.
