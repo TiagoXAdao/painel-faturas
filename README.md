@@ -56,4 +56,4 @@ Ao confirmar uma importação, o painel chama a função `avisar-email` (Supabas
    | `GMAIL_SENHA_APP` | senha de app (16 letras) |
 3. Os destinatários ficam na tabela `configuracoes`, chave `avisos_email`, como lista: `["um@exemplo.com", "outro@exemplo.com"]`.
 
-Enquanto isso não estiver configurado, a função não envia nada e o painel funciona normalmente. A função importa `js/projecao.js`: mudou o cálculo do quadro, publique a função de novo.
+Se faltar alguma configuração, a importação continua normal e o painel mostra o que falta. A função importa `js/projecao.js`: mudou o cálculo do quadro, publique a função de novo.
