@@ -1,6 +1,8 @@
 // Envia por e-mail o "Total de todos os cartões" atualizado depois de uma importação.
-// Chamada pelo painel com o login de quem importou; o destino é sempre o endereço do secret EMAIL_PARA.
+// Chamada pelo painel com o login de quem importou; os destinos são sempre os
+// endereços guardados em public.configuracoes, chave "avisos_email".
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import nodemailer from "npm:nodemailer@6.9.16";
 import { CARTOES, rotuloMes, totalComprometido } from "../../../js/projecao.js";
 import { SUPABASE_KEY, SUPABASE_URL } from "../../../js/config.js";
 
@@ -23,9 +25,12 @@ Deno.serve(async (req) => {
     const { data: membro } = await sb.rpc("eh_membro");
     if (membro !== true) return responder({ enviado: false, motivo: "conta sem acesso" }, 403);
 
-    const chave = Deno.env.get("RESEND_API_KEY");
-    const para = Deno.env.get("EMAIL_PARA");
-    if (!chave || !para) return responder({ enviado: false, motivo: "nao_configurado" });
+    const usuario = Deno.env.get("GMAIL_USUARIO")?.trim();
+    const senha = Deno.env.get("GMAIL_SENHA_APP")?.replace(/\s/g, ""); // o Google mostra a senha com espaços
+    const { data: cfg, error: erroCfg } = await sb.from("configuracoes").select("valor").eq("chave", "avisos_email").maybeSingle();
+    if (erroCfg) throw new Error(erroCfg.message);
+    const para: string[] = Array.isArray(cfg?.valor) ? cfg.valor : [];
+    if (!usuario || !senha || !para.length) return responder({ enviado: false, motivo: "nao_configurado" });
 
     const { faturas: ids } = await req.json();
     const [f, l] = await Promise.all([
@@ -41,12 +46,12 @@ Deno.serve(async (req) => {
       `- ${CARTOES[x.cartao as keyof typeof CARTOES].nome} ${rotuloMes(x.mes_ref, true)}: ${fmt(Number(x.total ?? x.soma_lancamentos))}`
     );
 
-    const r = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: "Faturo <onboarding@resend.dev>",
-        to: [para.trim()],
+    try {
+      // Porta 465: o Supabase bloqueia as portas 25 e 587.
+      const gmail = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: usuario, pass: senha } });
+      const envio = await gmail.sendMail({
+        from: { name: "Faturo", address: usuario },
+        to: para,
         subject: `Fatura importada: total comprometido ${fmt(total)}`,
         text: [
           importadas.length > 1 ? "Faturas importadas no painel:" : "Fatura importada no painel:",
@@ -56,12 +61,12 @@ Deno.serve(async (req) => {
           "",
           "Abrir o painel: https://tiagoxadao.github.io/painel-faturas/",
         ].join("\n"),
-      }),
-    });
-    if (!r.ok) {
-      const erro = await r.json().catch(() => null);
-      console.error("Resend recusou o envio", r.status, erro?.name, erro?.message);
-      return responder({ enviado: false, motivo: erro?.message || `o serviço de e-mail respondeu ${r.status}` }, 502);
+      });
+      if (envio.rejected.length) return responder({ enviado: false, motivo: `recusado para ${envio.rejected.join(", ")}` }, 502);
+    } catch (err) {
+      const { code, responseCode } = err as { code?: string; responseCode?: number };
+      console.error("Gmail recusou o envio", code, responseCode);
+      return responder({ enviado: false, motivo: code === "EAUTH" ? "o Gmail recusou o usuário ou a senha de app" : "o Gmail não aceitou o envio" }, 502);
     }
     return responder({ enviado: true });
   } catch (err) {

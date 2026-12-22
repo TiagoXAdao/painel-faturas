@@ -45,15 +45,15 @@ Tabelas `faturas`, `lancamentos` e `membros` no projeto Supabase, com Row Level 
 
 ## Aviso por e-mail
 
-Ao confirmar uma importação, o painel chama a função `avisar-email` (Supabase Edge Function). Ela confere se a conta está em `membros`, recalcula o **Total de todos os cartões** do quadro "Resumo financeiro · já comprometido" e envia um e-mail pelo [Resend](https://resend.com), sempre para o endereço configurado. Várias faturas importadas juntas geram um só e-mail. Se o envio falhar, a importação continua salva.
+Ao confirmar uma importação, o painel chama a função `avisar-email` (Supabase Edge Function). Ela confere se a conta está em `membros`, recalcula o **Total de todos os cartões** do quadro "Resumo financeiro · já comprometido" e envia um e-mail por uma conta do Gmail, sempre para os endereços configurados. Várias faturas importadas juntas geram um só e-mail. Se o envio falhar, a importação continua salva.
 
-1. Crie uma conta no Resend **com o mesmo e-mail que vai receber os avisos**: sem domínio próprio, o Resend só entrega para o e-mail da conta.
-2. Em API Keys, crie uma chave com permissão só de envio ("Sending access").
-3. No Supabase, em Edge Functions → Secrets, cadastre (nunca no código):
+1. Na conta Google que vai enviar, ative a verificação em duas etapas e crie uma [senha de app](https://myaccount.google.com/apppasswords).
+2. No Supabase, em Edge Functions → Secrets, cadastre (nunca no código):
 
    | Secret | Valor |
    |---|---|
-   | `RESEND_API_KEY` | chave do Resend |
-   | `EMAIL_PARA` | e-mail que recebe |
+   | `GMAIL_USUARIO` | endereço do Gmail que envia |
+   | `GMAIL_SENHA_APP` | senha de app (16 letras) |
+3. Os destinatários ficam na tabela `configuracoes`, chave `avisos_email`, como lista: `["um@exemplo.com", "outro@exemplo.com"]`.
 
-Enquanto os secrets não existirem, a função não envia nada e o painel funciona normalmente. A função importa `js/projecao.js`: mudou o cálculo do quadro, publique a função de novo.
+Enquanto isso não estiver configurado, a função não envia nada e o painel funciona normalmente. A função importa `js/projecao.js`: mudou o cálculo do quadro, publique a função de novo.
