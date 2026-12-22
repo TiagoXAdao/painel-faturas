@@ -2,7 +2,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import * as pdfjs from "../vendor/pdf.min.mjs";
 import { lerFatura } from "./parser.js";
 import { lerFaturaXlsx } from "./parser_xlsx.js";
-import { projetar, rotuloMes, somaMes, CARTOES } from "./projecao.js";
+import { projetar, rotuloMes, somaMes, CARTOES, faturaEmAberto as calcularFaturaEmAberto, mesEmAberto as calcularMesEmAberto } from "./projecao.js";
 import { categoria, CATEGORIAS, OUTROS } from "./categorias.js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
@@ -309,26 +309,9 @@ function limparDescricoes(lancs) {
 // Toda fatura importada já está FECHADA (o PDF só sai depois do fechamento) e traz a previsão de
 // fechamento da próxima. A fatura EM ABERTO de cada cartão é a seguinte à última importada,
 // enquanto a data de fechamento prevista não chegar; passou dela, a aberta é a do mês seguinte.
-function faturaEmAberto(cartao, faturas = estado.faturas) {
-  const fs = faturas.filter((f) => f.cartao === cartao).sort((a, b) => a.mes_ref.localeCompare(b.mes_ref));
-  const ult = fs[fs.length - 1];
-  if (!ult) return null;
-  // Se a última importada é a própria fatura aberta (planilha), é ela que está em aberto; o fechamento
-  // dela vem da fatura anterior (que avisou "previsão de fechamento da próxima fatura").
-  let mes = ult.aberta ? ult.mes_ref : somaMes(ult.mes_ref, 1);
-  let fecha = (ult.aberta ? fs[fs.length - 2]?.proximo_fechamento : ult.proximo_fechamento) || null;
-  while (fecha && fecha < hojeISO()) { // já fechou e ainda não foi importada
-    mes = somaMes(mes, 1);
-    const [a, m, d] = fecha.split("-").map(Number);
-    const prox = new Date(a, m, Math.min(d, new Date(a, m + 1, 0).getDate()));
-    fecha = `${prox.getFullYear()}-${String(prox.getMonth() + 1).padStart(2, "0")}-${String(prox.getDate()).padStart(2, "0")}`;
-  }
-  return { cartao, mes, fecha };
-}
-function mesEmAberto(cs, faturas = estado.faturas) {
-  const abertas = cs.map((c) => faturaEmAberto(c, faturas)).filter(Boolean);
-  return abertas.length ? abertas.map((a) => a.mes).sort()[0] : null;
-}
+// (o cálculo fica em projecao.js, que também é usado pelo aviso do WhatsApp)
+const faturaEmAberto = (cartao, faturas = estado.faturas) => calcularFaturaEmAberto(cartao, faturas, hojeISO());
+const mesEmAberto = (cs, faturas = estado.faturas) => calcularMesEmAberto(cs, faturas, hojeISO());
 
 function dadosFiltrados() {
   const cs = visiveis();
@@ -1026,9 +1009,20 @@ $("arquivo").addEventListener("change", async (e) => {
 
 $("cancelar-import").addEventListener("click", () => $("dlg-import").close());
 
+// Pede ao servidor para mandar no WhatsApp o "Total de todos os cartões" atualizado.
+// A importação já está salva neste ponto: se o aviso falhar, só mostra o motivo.
+async function avisarWhatsApp(faturas) {
+  const { data, error } = await sb.functions.invoke("avisar-whatsapp", { body: { faturas } });
+  if (data?.enviado) return aviso("Aviso enviado no seu WhatsApp.");
+  if (data?.motivo === "nao_configurado") return;
+  const detalhe = data?.motivo || (await error?.context?.json?.().catch(() => null))?.motivo || error?.message || "erro desconhecido";
+  aviso("Fatura importada, mas o aviso no WhatsApp não foi enviado: " + detalhe, 7000);
+}
+
 $("confirmar-import").addEventListener("click", async () => {
   const btn = $("confirmar-import");
   btn.disabled = true;
+  const importadas = [];
   try {
     for (const r of pendentes) {
       const antiga = estado.faturas.find((f) => f.cartao === r.cartao && f.mes_ref === r.mes_ref);
@@ -1043,10 +1037,12 @@ $("confirmar-import").addEventListener("click", async () => {
       if (error) throw error;
       const { error: e2 } = await sb.from("lancamentos").insert(r.lancamentos.map((l) => ({ ...l, fatura_id: f.id })));
       if (e2) throw e2;
+      importadas.push(f.id);
     }
     $("dlg-import").close();
     aviso(pendentes.length + " fatura(s) importada(s).");
     await carregar();
+    avisarWhatsApp(importadas);
   } catch (err) {
     aviso("Erro ao salvar: " + err.message, 6000);
   } finally {
