@@ -35,9 +35,25 @@ O filtro Todos / Bradesco / Itaú vale para todas as telas.
 | `js/categorias.js` | Categorias por palavra-chave da descrição |
 | `img/` | Logos dos bancos |
 | `js/config.js` | URL e chave pública do Supabase |
+| `supabase/functions/avisar-email/` | Aviso por e-mail a cada importação |
 | `supabase/schema.sql` | Tabelas `faturas` e `lancamentos` com RLS |
 | `vendor/` | pdf.js (Apache-2.0), JSZip |
 
 ## Banco de dados (Supabase)
 
 Tabelas `faturas`, `lancamentos` e `membros` no projeto Supabase, com Row Level Security: as faturas são compartilhadas só entre os e-mails autorizados em `membros` (menu da conta → Pessoas com acesso). Contas não autorizadas não veem nada. A chave em `js/config.js` é a chave pública (publishable) — pode ficar no código.
+
+## Aviso por e-mail
+
+Ao confirmar uma importação, o painel chama a função `avisar-email` (Supabase Edge Function). Ela confere se a conta está em `membros`, recalcula o **Total de todos os cartões** do quadro "Resumo financeiro · já comprometido" e envia um e-mail por uma conta do Gmail, sempre para os endereços configurados. Várias faturas importadas juntas geram um só e-mail. Se o envio falhar, a importação continua salva.
+
+1. Na conta Google que vai enviar, ative a verificação em duas etapas e crie uma [senha de app](https://myaccount.google.com/apppasswords).
+2. No Supabase, em Edge Functions → Secrets, cadastre (nunca no código):
+
+   | Secret | Valor |
+   |---|---|
+   | `GMAIL_USUARIO` | endereço do Gmail que envia |
+   | `GMAIL_SENHA_APP` | senha de app (16 letras) |
+3. Os destinatários ficam na tabela `configuracoes`, chave `avisos_email`, como lista: `["um@exemplo.com", "outro@exemplo.com"]`.
+
+Enquanto isso não estiver configurado, a função não envia nada e o painel funciona normalmente. A função importa `js/projecao.js`: mudou o cálculo do quadro, publique a função de novo.

@@ -66,3 +66,34 @@ export function projetar(faturas, lancamentos) {
   parcelasAtivas.sort((a, b) => a.faltam - b.faltam || b.parcela / b.total_parcelas - a.parcela / a.total_parcelas || b.valor - a.valor);
   return { meses: lista, parcelasAtivas };
 }
+
+// Fatura EM ABERTO do cartão na data `hoje` (YYYY-MM-DD): a seguinte à última importada, enquanto a
+// data de fechamento prevista não chegar; passou dela, a aberta é a do mês seguinte.
+export function faturaEmAberto(cartao, faturas, hoje) {
+  const fs = faturas.filter((f) => f.cartao === cartao).sort((a, b) => a.mes_ref.localeCompare(b.mes_ref));
+  const ult = fs[fs.length - 1];
+  if (!ult) return null;
+  // Se a última importada é a própria fatura aberta (planilha), é ela que está em aberto; o fechamento
+  // dela vem da fatura anterior (que avisou "previsão de fechamento da próxima fatura").
+  let mes = ult.aberta ? ult.mes_ref : somaMes(ult.mes_ref, 1);
+  let fecha = (ult.aberta ? fs[fs.length - 2]?.proximo_fechamento : ult.proximo_fechamento) || null;
+  while (fecha && fecha < hoje) { // já fechou e ainda não foi importada
+    mes = somaMes(mes, 1);
+    const [a, m, d] = fecha.split("-").map(Number);
+    const prox = new Date(a, m, Math.min(d, new Date(a, m + 1, 0).getDate()));
+    fecha = `${prox.getFullYear()}-${String(prox.getMonth() + 1).padStart(2, "0")}-${String(prox.getDate()).padStart(2, "0")}`;
+  }
+  return { cartao, mes, fecha };
+}
+
+export function mesEmAberto(cartoes, faturas, hoje) {
+  const abertas = cartoes.map((c) => faturaEmAberto(c, faturas, hoje)).filter(Boolean);
+  return abertas.length ? abertas.map((a) => a.mes).sort()[0] : null;
+}
+
+// "Resumo financeiro · já comprometido", total de todos os cartões: soma da fatura em aberto em diante.
+export function totalComprometido(faturas, lancamentos, hoje) {
+  const ref = mesEmAberto(Object.keys(CARTOES), faturas, hoje);
+  const futuros = projetar(faturas, lancamentos).meses.filter((m) => ref && m.mes >= ref);
+  return { total: r2(futuros.reduce((s, m) => s + m.total, 0)), ate: futuros.filter((m) => m.total).pop()?.mes || null };
+}
