@@ -186,3 +186,37 @@ create policy "financeiro por usuario" on public.financeiro_itens for all to aut
   using ((select public.eh_membro()) and user_id = auth.uid())
   with check ((select public.eh_membro()) and user_id = auth.uid());
 -- eh_dono_financeiro() deixa de ser usada por qualquer policy; mantida apenas por compatibilidade.
+
+-- Aviso por e-mail às 8h e às 22h (Brasília). O agendamento chama a função avisar-email com um
+-- código aleatório do Vault; só com ele dá para ler os dados do aviso sem login.
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+
+do $$ begin
+  if not exists (select 1 from vault.secrets where name = 'aviso_email_token') then
+    perform vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'aviso_email_token', 'Código do agendamento do aviso por e-mail');
+  end if;
+end $$;
+
+create or replace function public.dados_aviso_email(p_token text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if p_token is null or not exists (
+    select 1 from vault.decrypted_secrets s where s.name = 'aviso_email_token' and s.decrypted_secret = p_token
+  ) then return null; end if;
+  return jsonb_build_object(
+    'faturas', (select coalesce(jsonb_agg(to_jsonb(f) order by f.mes_ref), '[]') from public.faturas f),
+    'lancamentos', (select coalesce(jsonb_agg(to_jsonb(l)), '[]') from public.lancamentos l),
+    'para', (select c.valor from public.configuracoes c where c.chave = 'avisos_email'));
+end $$;
+revoke execute on function public.dados_aviso_email(text) from public, authenticated;
+grant execute on function public.dados_aviso_email(text) to anon;
+
+select cron.schedule('aviso-email-fatura', '0 1,11 * * *', $$
+  select net.http_post(
+    url := 'https://eejpneqfmiwradhwtwsc.supabase.co/functions/v1/avisar-email',
+    headers := jsonb_build_object('Content-Type', 'application/json',
+      'x-aviso-token', (select decrypted_secret from vault.decrypted_secrets where name = 'aviso_email_token')),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 30000);
+$$);

@@ -95,6 +95,21 @@ export function mesEmAberto(cartoes, faturas, hoje) {
 export function totalComprometido(faturas, lancamentos, hoje) {
   const ref = mesEmAberto(Object.keys(CARTOES), faturas, hoje);
   const futuros = projetar(faturas, lancamentos).meses.filter((m) => ref && m.mes >= ref);
-  // aberta: o mês da linha "Fatura em aberto" do quadro, com o valor de cada cartão
-  return { total: r2(futuros.reduce((s, m) => s + m.total, 0)), ate: futuros.filter((m) => m.total).pop()?.mes || null, aberta: futuros[0] || null };
+  return { total: r2(futuros.reduce((s, m) => s + m.total, 0)), ate: futuros.filter((m) => m.total).pop()?.mes || null };
+}
+
+// Quadro "Fatura em aberto · mês": total, valor de cada cartão (parcial = ainda não fechou) e fechamentos.
+export function resumoFaturaAberta(faturas, lancamentos, hoje, cartoes = Object.keys(CARTOES)) {
+  const mes = mesEmAberto(cartoes, faturas, hoje);
+  if (!mes) return null;
+  const m = projetar(faturas, lancamentos).meses.find((x) => x.mes === mes) || { cartoes: {}, total: 0 };
+  return {
+    mes,
+    total: m.total,
+    cartoes: cartoes.filter((c) => m.cartoes[c]).map((c) => ({
+      cartao: c, valor: m.cartoes[c].valor, parcial: faturas.some((f) => f.cartao === c && f.mes_ref === mes && f.aberta),
+    })),
+    fechamentos: cartoes.map((c) => faturaEmAberto(c, faturas, hoje)).filter((a) => a && a.mes === mes && a.fecha)
+      .map((a) => ({ cartao: a.cartao, data: a.fecha })),
+  };
 }
