@@ -1014,7 +1014,6 @@ $("cancelar-import").addEventListener("click", () => $("dlg-import").close());
 async function avisarEmail(faturas) {
   const { data, error } = await sb.functions.invoke("avisar-email", { body: { faturas } });
   if (data?.enviado) return aviso("Aviso enviado por e-mail.");
-  if (data?.motivo === "nao_configurado") return;
   const detalhe = data?.motivo || (await error?.context?.json?.().catch(() => null))?.motivo || error?.message || "erro desconhecido";
   aviso("Fatura importada, mas o aviso por e-mail não foi enviado: " + detalhe, 7000);
 }
