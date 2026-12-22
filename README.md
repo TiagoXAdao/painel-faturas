@@ -45,7 +45,12 @@ Tabelas `faturas`, `lancamentos` e `membros` no projeto Supabase, com Row Level 
 
 ## Aviso por e-mail
 
-Ao confirmar uma importação, o painel chama a função `avisar-email` (Supabase Edge Function). Ela confere se a conta está em `membros`, recalcula o **Total de todos os cartões** do quadro "Resumo financeiro · já comprometido" e envia um e-mail por uma conta do Gmail, sempre para os endereços configurados. Várias faturas importadas juntas geram um só e-mail. Se o envio falhar, a importação continua salva.
+A função `avisar-email` (Supabase Edge Function) envia, por uma conta do Gmail, os mesmos valores do quadro **Fatura em aberto** do dashboard e o total já comprometido. Ela roda:
+
+- a cada importação confirmada no painel (só para contas em `membros`; várias faturas juntas geram um só e-mail);
+- todo dia às 8h e às 22h, horário de Brasília, pelo agendamento `aviso-email-fatura` (pg_cron, em UTC: `0 1,11 * * *`). O agendamento se identifica com um código aleatório guardado no Vault (`aviso_email_token`).
+
+Se o envio falhar numa importação, a fatura continua salva e o painel mostra o motivo.
 
 1. Na conta Google que vai enviar, ative a verificação em duas etapas e crie uma [senha de app](https://myaccount.google.com/apppasswords).
 2. No Supabase, em Edge Functions → Secrets, cadastre (nunca no código):
@@ -56,4 +61,4 @@ Ao confirmar uma importação, o painel chama a função `avisar-email` (Supabas
    | `GMAIL_SENHA_APP` | senha de app (16 letras) |
 3. Os destinatários ficam na tabela `configuracoes`, chave `avisos_email`, como lista: `["um@exemplo.com", "outro@exemplo.com"]`.
 
-Se faltar alguma configuração, a importação continua normal e o painel mostra o que falta. A função importa `js/projecao.js`: mudou o cálculo do quadro, publique a função de novo.
+Se faltar alguma configuração, a importação continua normal e o painel mostra o que falta. A função importa `js/projecao.js`: mudou o cálculo do quadro, publique a função de novo. Ela é publicada sem a verificação automática de JWT, porque confere o acesso no próprio código.
