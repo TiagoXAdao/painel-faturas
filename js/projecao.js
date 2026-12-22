@@ -95,5 +95,6 @@ export function mesEmAberto(cartoes, faturas, hoje) {
 export function totalComprometido(faturas, lancamentos, hoje) {
   const ref = mesEmAberto(Object.keys(CARTOES), faturas, hoje);
   const futuros = projetar(faturas, lancamentos).meses.filter((m) => ref && m.mes >= ref);
-  return { total: r2(futuros.reduce((s, m) => s + m.total, 0)), ate: futuros.filter((m) => m.total).pop()?.mes || null };
+  // aberta: o mês da linha "Fatura em aberto" do quadro, com o valor de cada cartão
+  return { total: r2(futuros.reduce((s, m) => s + m.total, 0)), ate: futuros.filter((m) => m.total).pop()?.mes || null, aberta: futuros[0] || null };
 }

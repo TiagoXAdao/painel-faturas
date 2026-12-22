@@ -47,7 +47,11 @@ Deno.serve(async (req) => {
     const importadas = f.data.filter((x) => Array.isArray(ids) && ids.includes(x.id));
     if (!importadas.length) return responder({ enviado: false, motivo: "fatura não encontrada" }, 400);
 
-    const { total, ate } = totalComprometido(f.data, l.data, hojeBrasil());
+    const { total, ate, aberta } = totalComprometido(f.data, l.data, hojeBrasil());
+    const emAberto = (Object.keys(CARTOES) as (keyof typeof CARTOES)[])
+      .filter((c) => aberta?.cartoes[c])
+      .map((c) => `${CARTOES[c].nome} ${fmt(aberta.cartoes[c].valor)}`);
+    const assunto = emAberto.length ? `Faturas em aberto (${rotuloMes(aberta.mes, true)}): ${emAberto.join(" e ")}` : "Fatura importada no painel";
     const linhas = importadas.map((x) =>
       `- ${CARTOES[x.cartao as keyof typeof CARTOES].nome} ${rotuloMes(x.mes_ref, true)}: ${fmt(Number(x.total ?? x.soma_lancamentos))}`
     );
@@ -58,7 +62,7 @@ Deno.serve(async (req) => {
       const envio = await gmail.sendMail({
         from: { name: "Faturo", address: usuario },
         to: para,
-        subject: `Fatura importada: total comprometido ${fmt(total)}`,
+        subject: assunto,
         text: [
           importadas.length > 1 ? "Faturas importadas no painel:" : "Fatura importada no painel:",
           ...linhas,
